@@ -1,8 +1,8 @@
 # 🚂 Train Ticket Notifier
 
-Bot Telegram yang memantau sisa kursi kereta api dari TicketHub, Traveloka, TiketKai, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
+Bot Telegram yang memantau sisa kursi kereta api dari TicketHub, BookingToGo, Traveloka, TiketKai, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
 
-> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `tickethub` + `tiketkeretaapi`, ditambah `traveloka`, `tiketkai`, dan `tiketcom` kalau punya proxy koneksi rumah. Semuanya situs penjual tiket, jadi angkanya bisa terlambat sampai sekitar setengah jam dibanding sistem KAI. Lihat [status provider](#providers).
+> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `tickethub` + `tiketkeretaapi` + `bookingtogo`, ditambah `traveloka`, `tiketkai`, dan `tiketcom` kalau punya proxy koneksi rumah. Semuanya situs penjual tiket, jadi angkanya bisa terlambat sampai sekitar setengah jam dibanding sistem KAI. Lihat [status provider](#providers).
 
 ## Features
 
@@ -142,6 +142,7 @@ trains:
     providers:
       - tickethub        # jalan tanpa proxy
       - tiketkeretaapi   # jalan tanpa proxy
+      - bookingtogo      # jalan tanpa proxy, tapi membuka browser tiap cek
       - name: traveloka  # hapus proxy_url kalau IP servermu tidak ditolak
         proxy_url: "socks5h://127.0.0.1:1080"
       - name: tiketkai   # butuh IP koneksi rumah
@@ -364,6 +365,7 @@ Status per 25 Desember 2026. Hasil di jaringanmu bisa berbeda.
 | Provider | Sumber | Dari server | Catatan |
 |----------|--------|-------------|---------|
 | **tickethub** | TicketHub.co.id (agen) | ✅ Tanpa proxy | JSON, tanpa login. Harga yang dipakai adalah tarif KAI, sudah dikurangi biaya layanan TicketHub |
+| **bookingtogo** | BookingToGo.com | ✅ Tanpa proxy | Halaman pencarian publik dibaca lewat Camoufox headless. Browser dibuka per cek lalu ditutup, sekitar 7 detik per rute, dan memakai lebih dari 500 MB RAM selama berjalan. Kereta yang habis tidak menampilkan harga |
 | **traveloka** | Traveloka.com | ⚠️ Tergantung IP | JSON. IP yang ditolak mendapat HTTP 405. Memakai cookie sesi bawaan di `traveloka.py`; kalau kedaluwarsa, API membalas 401 |
 | **tiketkai** | TiketKai.com | ⚠️ Perlu proxy | Payload AES. IP datacenter mendapat HTTP 403, koneksi rumah bisa. Beberapa pencarian beruntun bisa kena HTTP 429 |
 | **tiketcom** | Tiket.com | ⚠️ Tergantung IP | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Jalan langsung dari satu server, ditolak dari server lain |
@@ -384,13 +386,17 @@ sedangkan tiap situs hanya memperbarui datanya nol sampai dua kali per arah.
 | traveloka | 73% | 16.31 |
 | tiketkai | 69% | 16.14 |
 | tickethub | 64% | 16.23 |
-| BookingToGo (tidak didukung) | 61% | 16.05, 16.38 |
+| bookingtogo | 61% | 16.05, 16.38 |
 
 Selisih persentasenya terlalu kecil untuk menentukan juara: ini satu rute, satu
 sore. Yang lebih berpengaruh adalah menit pembaruannya. Parahyangan 07:35 subkelas
 AD sempat terbuka di KAI dari sekitar 16.08 sampai 16.20, dan hanya `tiketcom` serta
 `tiketkai` yang menangkapnya. Waktu terbuka lagi sekitar 16.30, yang langsung
 menampilkan angka baru adalah `tiketkeretaapi` dan `traveloka`.
+
+Urutannya juga bisa terbalik dalam hitungan menit. Pukul 16.53, `bookingtogo` sama
+dengan KAI di 10 dari 11 kereta, sedangkan lima provider lain 5 dari 11. Waktu itu
+hanya `bookingtogo` yang sudah menampilkan 2 kursi Pangandaran 21:54 subkelas AB.
 
 Artinya buat config:
 
@@ -406,11 +412,12 @@ Artinya buat config:
 
 Tidak satu pun dari ini API resmi untuk publik. `robots.txt` TiketKeretaApi.com
 (`/train/*`) dan Tiket.com (`*/ms-gateway`) meminta bot tidak merayapi jalur yang
-dipakai provider di atas. Pakai untuk kebutuhan pribadi, jangan turunkan
-interval di bawah 60 detik, dan berhenti kalau situsnya menolak. Situs yang
-menjaga pencariannya dengan verifikasi anti-bot, misalnya Mister Aladin dan
-HotelMurah, sengaja tidak didukung. Untuk layanan publik atau komersial, daftar
-sebagai mitra KAI atau lewat agregator resmi.
+dipakai provider di atas. `bookingtogo` hanya membuka halaman pencarian yang boleh
+dirayapi, tapi halaman itu mengambil data dari host API yang tertutup untuk bot.
+Pakai untuk kebutuhan pribadi, jangan turunkan interval di bawah 60 detik, dan
+berhenti kalau situsnya menolak. Situs yang menjaga pencariannya dengan verifikasi
+anti-bot, misalnya Mister Aladin dan HotelMurah, sengaja tidak didukung. Untuk
+layanan publik atau komersial, daftar sebagai mitra KAI atau lewat agregator resmi.
 
 ## Troubleshooting
 
@@ -432,6 +439,11 @@ misalnya proxy SOCKS5 di laptop yang dijangkau lewat Tailscale:
 `socks5h://user:password@100.x.y.z:1080`. Selama laptopnya mati, provider itu
 error dan pemantauan bergantung pada provider lain. Jangan membuka proxy ke
 internet tanpa login.
+
+### BookingToGo: "needs a browser"
+Browser Camoufox belum terpasang. Jalankan `./scripts/setup-ubuntu.sh`, atau
+`.venv/bin/python -m camoufox fetch`. Kalau RAM server terbatas, lepas `bookingtogo`
+dari config; provider lain kecuali `bookingkai` tidak memakai browser.
 
 ### TiketKai HTTP 429
 Terlalu banyak pencarian dalam waktu berdekatan. Naikkan `interval` atau kurangi

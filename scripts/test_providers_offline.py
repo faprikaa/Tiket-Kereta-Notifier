@@ -16,6 +16,7 @@ from notifier.config import VALID_PROVIDERS, Config, FlatTrainConfig
 from notifier.models import Train
 from notifier.providers.base import BaseProvider
 from notifier.providers.bookingkai_parse import is_app_only_notice
+from notifier.providers.bookingtogo import _parse_trains as parse_bookingtogo, search_url
 from notifier.providers.browser_queue import BookingClosedError, BrowserQueue
 from notifier.providers.tickethub import _parse_trains as parse_tickethub
 from notifier.providers.tiketkai import _parse_trains as parse_tiketkai
@@ -73,6 +74,24 @@ SEATS = [{"class": c, "availability": a, "grade": g, "priceAdult": "105000"}
 kai = parse_tiketkai([{"trainName": "PARAHYANGAN", "departureTime": "06:35", "arrivalTime": "09:42", "seats": SEATS}])
 assert [t.is_available for t in kai] == [True, False, False, False]
 assert (kai[0].train_class, kai[0].price, kai[0].seats_text) == ("Ekonomi (Z)", 105000, "2 seats")
+
+PAGE = "Harga Termurah\n\n" + "".join(
+    f"{name}\n\n{klass}\n\n{label}\n\n{price}\n\n{dep}\n\nBandung (BD)\n\n{arr}\n\nGambir (GMR)\n\n3j 7m\n\nLihat Detail\n\n"
+    for name, klass, label, price, dep, arr in (
+        ("Pangandaran", "Eksekutif (Subclass AB)", "Tersisa 2", "IDR 175.000/Pax", "21:54", "00:56"),
+        ("Parahyangan", "Eksekutif (Subclass AD)", "Tersedia", "IDR 250.000/Pax", "23:00", "02:00"),
+        ("Parahyangan", "Ekonomi (Subclass Z)", "Habis Terjual", "Cek opsi di tanggal lain", "05:00", "08:08"),
+        ("Parahyangan", "Ekonomi (Subclass Z)", "Hubungi kami", "IDR 105.000/Pax", "06:35", "09:42"),
+    )
+)
+last, many, gone, odd = parse_bookingtogo(PAGE)
+assert (last.name, last.train_class, last.price) == ("Pangandaran", "Eksekutif (AB)", 175000)
+assert (last.departure_time, last.arrival_time, last.seats_text) == ("21:54", "00:56", "2 seats")
+assert many.is_available and many.seats_text == "Tersedia"
+assert not gone.is_available and gone.price == 0
+assert not odd.is_available, "an unknown label must not raise an alert"
+assert parse_bookingtogo("Harga Termurah\n\nPencarian Tidak Ditemukan\n") == []
+assert "origin_code=BD" in search_url("BD", "GMR", "2026-12-26")
 
 departed = Train("Parahyangan", availability="EXPIRED", seats_left="3")
 assert not departed.is_available, "a departed train must not raise an alert"

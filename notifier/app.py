@@ -9,6 +9,7 @@ from .config import Config, FlatTrainConfig
 from .preflight import PreflightError, check as preflight_check
 from .providers import (
     BookingKaiProvider,
+    BookingToGoProvider,
     BrowserQueue,
     TicketHubProvider,
     TiketcomProvider,
@@ -56,6 +57,8 @@ async def build_providers(
 
 
 def _build_provider(logger: logging.Logger, flat: FlatTrainConfig, index: int, bk_queue: BrowserQueue | None) -> BaseProvider:
+    if flat.provider_name == "bookingtogo":
+        return BookingToGoProvider(logger, flat, index)
     if flat.provider_name == "tickethub":
         return TicketHubProvider(logger, flat, index)
     if flat.provider_name == "tiketkai":
@@ -69,7 +72,7 @@ def _build_provider(logger: logging.Logger, flat: FlatTrainConfig, index: int, b
     if flat.provider_name == "bookingkai":
         assert bk_queue is not None
         return BookingKaiProvider(logger, flat, index, bk_queue)
-    raise StartupError(f"unknown provider '{flat.provider_name}' (use: tickethub, tiketkai, traveloka, tiketcom, bookingkai, tiketkeretaapi)")
+    raise StartupError(f"unknown provider '{flat.provider_name}' (use: bookingtogo, tickethub, tiketkai, traveloka, tiketcom, bookingkai, tiketkeretaapi)")
 
 
 def has_backup_provider(cfg: Config, flat: FlatTrainConfig) -> bool:
