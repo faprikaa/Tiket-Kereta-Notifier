@@ -31,6 +31,13 @@ def is_waiting_room(html: str) -> bool:
     return "cfwaitingroom" in html or "Waiting Room" in html
 
 
+# Since December 2026 booking.kai.id answers every path with HTTP 503 and one
+# banner: "Booking tiket kereta api kini hanya melalui aplikasi Access by KAI".
+# It parses to zero trains, which must not be mistaken for "no seats".
+def is_app_only_notice(html: str) -> bool:
+    return "/maintenance/banner" in html or "hanya melalui aplikasi Access by KAI" in html
+
+
 # Chrome's own built-in network-error page (net::ERR_*), shown when the page
 # never actually reached booking.kai.id — most commonly because a configured
 # proxy_url isn't reachable. Distinct from a Cloudflare challenge: the site

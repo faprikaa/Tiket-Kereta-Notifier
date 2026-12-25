@@ -35,6 +35,7 @@ from curl_cffi import requests as cffi_requests
 from ..models import Train
 from .bookingkai_parse import (
     extract_net_error,
+    is_app_only_notice,
     is_cloudflare_challenge,
     is_navigation_error,
     is_waiting_room,
@@ -53,6 +54,11 @@ IMPERSONATE_POOL = ("chrome124", "chrome120", "safari17_2_ios")
 # so the next fallback pays for a fresh warmup; that trade is worth it because
 # stage 2 is meant to be rare.
 BROWSER_IDLE_TIMEOUT = 600.0
+
+
+class BookingClosedError(RuntimeError):
+    """KAI serves the "app only" notice instead of search results."""
+
 
 @dataclass
 class _Job:
@@ -114,6 +120,8 @@ class BrowserQueue:
             trains, impersonate = await asyncio.to_thread(self._fetch_via_curl, search_url)
             method = impersonate
             await self._close_browser_if_idle()
+        except BookingClosedError:
+            raise  # same page for every client, so a browser would not help
         except Exception as e:  # noqa: BLE001
             self.logger.info("BookingKAI curl_cffi stage failed (%s); falling back to camoufox", e)
             try:
@@ -148,6 +156,8 @@ class BrowserQueue:
         for impersonate in random.sample(IMPERSONATE_POOL, len(IMPERSONATE_POOL)):
             try:
                 return self._curl_once(search_url, impersonate), impersonate
+            except BookingClosedError:
+                raise
             except Exception as e:  # noqa: BLE001
                 self.logger.debug("curl_cffi impersonate=%s failed: %s", impersonate, e)
                 errors.append(f"{impersonate}: {e}")
@@ -166,6 +176,7 @@ class BrowserQueue:
             },
         )
         html = resp.text
+        _raise_if_closed(html)
         if resp.status_code != 200:
             raise RuntimeError(f"HTTP {resp.status_code}")
         _raise_if_blocked(html)
@@ -192,12 +203,10 @@ class BrowserQueue:
                     "Install it with: pip install -U 'camoufox[geoip]' && python -m camoufox fetch"
                 ) from e
 
-            kwargs = {
-                "headless": self._headless,
-                "os": ("windows", "macos", "linux"),
-                "locale": "id-ID",
-                "geoip": True,
-            }
+            # Camoufox 0.5 removed the old os/locale/geoip fingerprint
+            # constraints; passing them makes its generator fail before Firefox
+            # launches. Let the installed browser choose a compatible fingerprint.
+            kwargs = {"headless": self._headless}
             if self._proxy_url:
                 kwargs["proxy"] = {"server": self._proxy_url.replace("socks5h://", "socks5://", 1)}
 
@@ -238,8 +247,16 @@ class BrowserQueue:
 
         self.logger.debug("Camoufox navigating url=%s", search_url)
         await page.goto(search_url, timeout=90_000)
-        await asyncio.sleep(3)  # let the page settle (JS-rendered blocks, lazy content)
+        # Cloudflare Turnstile automatic verification takes ~10-15s in Camoufox
+        html = await page.content()
+        for _ in range(15):
+            title = await page.title()
+            if not is_cloudflare_challenge(html) and "Just a moment" not in title and "503" not in title:
+                break
+            await asyncio.sleep(2)
+            html = await page.content()
 
+        await asyncio.sleep(2)  # let the page settle (JS-rendered blocks, lazy content)
         html = await page.content()
         _raise_if_blocked(html)
 
@@ -271,7 +288,16 @@ class BrowserQueue:
         self.logger.info("BookingKAI queue stopped")
 
 
+def _raise_if_closed(html: str) -> None:
+    if is_app_only_notice(html):
+        raise BookingClosedError(
+            "booking.kai.id only shows the 'Access by KAI app only' notice; "
+            "use traveloka, tiketcom or tiketkeretaapi instead"
+        )
+
+
 def _raise_if_blocked(html: str) -> None:
+    _raise_if_closed(html)
     if is_cloudflare_challenge(html):
         raise RuntimeError("blocked by Cloudflare challenge or CAPTCHA")
     if is_waiting_room(html):

@@ -8,7 +8,7 @@ from datetime import datetime
 
 import yaml
 
-VALID_PROVIDERS = {"tiketkai", "traveloka", "tiketcom", "bookingkai"}
+VALID_PROVIDERS = {"tiketkai", "traveloka", "tiketcom", "bookingkai", "tiketkeretaapi"}
 
 
 class ConfigError(Exception):

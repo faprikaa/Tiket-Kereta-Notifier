@@ -4,6 +4,8 @@ cmd.exe
 cloudflared.exe
 main.exe
 config.yml
+config.yml.bak*
+compose.override.yml
 
 # Python
 .venv/

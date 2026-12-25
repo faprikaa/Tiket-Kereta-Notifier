@@ -103,7 +103,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "enum": ["tiketkai", "traveloka", "tiketcom", "bookingkai"],
+                  "enum": ["tiketkeretaapi", "traveloka", "tiketcom", "tiketkai", "bookingkai"],
                   "description": "Provider name (tanpa proxy)"
                 },
                 {
@@ -112,7 +112,7 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "enum": ["tiketkai", "traveloka", "tiketcom", "bookingkai"],
+                      "enum": ["tiketkeretaapi", "traveloka", "tiketcom", "tiketkai", "bookingkai"],
                       "description": "Provider name"
                     },
                     "proxy_url": {
@@ -126,7 +126,7 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["tiketkai", "traveloka", "tiketcom", "bookingkai"],
+            "enum": ["tiketkeretaapi", "traveloka", "tiketcom", "tiketkai", "bookingkai"],
             "description": "[DEPRECATED] Gunakan 'providers' array. Single provider untuk backward compat."
           },
           "proxy_url": {

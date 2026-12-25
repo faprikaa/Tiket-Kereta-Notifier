@@ -94,7 +94,7 @@ class BaseProvider(abc.ABC):
         for t in available:
             label = f"{t.name} [{t.train_class}]" if self.include_class_in_notify and t.train_class else t.name
             lines.append(f"• {label}")
-            lines.append(f"  💺 {t.seats_left} seats @ {format_price(t.price)}")
+            lines.append(f"  💺 {t.seats_text} @ {format_price(t.price)}")
         return "\n".join(lines) + "\n"
 
     async def start_scheduler(self, notify: NotifyFunc) -> None:

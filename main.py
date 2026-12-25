@@ -56,7 +56,12 @@ async def main_async() -> int:
         # Test Tiket.com connections (Turnstile/captcha can only be detected live).
         for provider, flat in zip(providers, cfg.flat_trains):
             if flat.provider_name == "tiketcom":
-                await app.test_tiketcom_connection(logger, provider)
+                try:
+                    await app.test_tiketcom_connection(logger, provider)
+                except app.StartupError as e:
+                    if not app.has_backup_provider(cfg, flat):
+                        raise
+                    logger.warning("Tiket.com unavailable, continuing with the other providers error=%s", e)
 
         bot_commands.register_commands(bot, telegram, providers, cfg)
 

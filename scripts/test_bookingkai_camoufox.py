@@ -37,9 +37,6 @@ async def main() -> None:
 
     camoufox_kwargs = {
         "headless": not args.no_headless,
-        "os": ("windows", "macos", "linux"),
-        "locale": "id-ID",
-        "geoip": True,
     }
     if args.proxy:
         camoufox_kwargs["proxy"] = {"server": args.proxy.replace("socks5h://", "socks5://", 1)}

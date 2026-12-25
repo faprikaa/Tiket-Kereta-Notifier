@@ -20,7 +20,14 @@ class Train:
 
     @property
     def is_available(self) -> bool:
+        if self.availability == "EXPIRED":  # Traveloka: departed, but still reports a seat count
+            return False
         return self.availability == "AVAILABLE" or (self.seats_left not in ("", "0"))
+
+    @property
+    def seats_text(self) -> str:
+        """Seat label for messages. Some providers only say "available", without a count."""
+        return f"{self.seats_left} seats" if self.seats_left else "Tersedia"
 
 
 @dataclass

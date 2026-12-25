@@ -7,7 +7,14 @@ import logging
 
 from .config import Config, FlatTrainConfig
 from .preflight import PreflightError, check as preflight_check
-from .providers import BookingKaiProvider, BrowserQueue, TiketcomProvider, TiketKaiProvider, TravelokaProvider
+from .providers import (
+    BookingKaiProvider,
+    BrowserQueue,
+    TiketcomProvider,
+    TiketKeretaApiProvider,
+    TiketKaiProvider,
+    TravelokaProvider,
+)
 from .providers.base import BaseProvider
 from .telegram_client import Bot, TelegramClient
 from .tunnel import Tunnel
@@ -54,10 +61,20 @@ def _build_provider(logger: logging.Logger, flat: FlatTrainConfig, index: int, b
         return TravelokaProvider(logger, flat, index)
     if flat.provider_name == "tiketcom":
         return TiketcomProvider(logger, flat, index)
+    if flat.provider_name == "tiketkeretaapi":
+        return TiketKeretaApiProvider(logger, flat, index)
     if flat.provider_name == "bookingkai":
         assert bk_queue is not None
         return BookingKaiProvider(logger, flat, index, bk_queue)
-    raise StartupError(f"unknown provider '{flat.provider_name}' (use: tiketkai, traveloka, tiketcom, bookingkai)")
+    raise StartupError(f"unknown provider '{flat.provider_name}' (use: tiketkai, traveloka, tiketcom, bookingkai, tiketkeretaapi)")
+
+
+def has_backup_provider(cfg: Config, flat: FlatTrainConfig) -> bool:
+    """True when another provider watches the same train, route and date."""
+    def key(f: FlatTrainConfig) -> tuple[str, str, str, str]:
+        return f.name.lower(), f.origin, f.destination, f.date
+
+    return any(f.provider_name != flat.provider_name and key(f) == key(flat) for f in cfg.flat_trains)
 
 
 async def test_tiketcom_connection(logger: logging.Logger, provider: TiketcomProvider) -> None:

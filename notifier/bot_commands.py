@@ -15,6 +15,7 @@ PROVIDER_EMOJI = {
     "traveloka": "✈️",
     "tiketkai": "🚉",
     "tiketcom": "🎫",
+    "tiketkeretaapi": "🚆",
     "bookingkai": "🏛️",
 }
 
@@ -75,7 +76,7 @@ def register_commands(bot: Bot, telegram: TelegramClient, providers: list[BasePr
                 available_count += 1
                 lines.append(f"✅ #{i + 1} {f.name} [{f.date}] via {f.provider_name}: {len(available)} tersedia!")
                 for t in available:
-                    lines.append(f"   💺 {t.seats_left} seats @ {format_price(t.price)}")
+                    lines.append(f"   💺 {t.seats_text} @ {format_price(t.price)}")
             else:
                 lines.append(f"⛔ #{i + 1} {f.name} [{f.date}] via {f.provider_name}: Habis")
 
@@ -114,7 +115,7 @@ def register_commands(bot: Bot, telegram: TelegramClient, providers: list[BasePr
             lines.append(f"{i + 1}. {status} {t.name}")
             lines.append(f"   ⏰ {t.departure_time} → {t.arrival_time}")
             if t.is_available:
-                lines.append(f"   💺 {t.seats_left} seats @ {format_price(t.price)}")
+                lines.append(f"   💺 {t.seats_text} @ {format_price(t.price)}")
             lines.append("")
 
             if sum(len(l) + 1 for l in lines) > 3500:
@@ -387,7 +388,7 @@ async def _check_train_result(provider: BaseProvider, f: FlatTrainConfig) -> str
     if available:
         lines = [f"✅ {f.name} [{f.date}] via {f.provider_name}: {len(available)} tersedia!"]
         for t in available:
-            lines.append(f"   🚂 {t.name}\n   ⏰ {t.departure_time} → {t.arrival_time}\n   💺 {t.seats_left} seats @ {format_price(t.price)}")
+            lines.append(f"   🚂 {t.name}\n   ⏰ {t.departure_time} → {t.arrival_time}\n   💺 {t.seats_text} @ {format_price(t.price)}")
         return "\n".join(lines)
 
     return f"⛔ {f.name} [{f.date}] via {f.provider_name}: Habis ({len(trains)} kereta full)"

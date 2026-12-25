@@ -3,6 +3,7 @@
 !Dockerfile
 !requirements.txt
 !main.py
+!cloudflared.yml
 !notifier/
 !notifier/**
 **/__pycache__/

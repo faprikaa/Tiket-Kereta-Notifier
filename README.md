@@ -1,12 +1,15 @@
 # 🚂 Train Ticket Notifier
 
-Bot Telegram untuk monitoring ketersediaan tiket kereta api dari TiketKai, Traveloka, Tiket.com, dan BookingKAI (official).
+Bot Telegram yang memantau sisa kursi kereta api dari Traveloka, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
+
+> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` dan `tiketkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `traveloka` + `tiketcom`, dengan `tiketkeretaapi` sebagai cadangan. Ketiganya situs penjual tiket, jadi angkanya bisa terlambat dibanding sistem KAI. Lihat [status provider](#providers).
 
 ## Features
 
 - ✅ **Multi-Train Monitoring** - Monitor banyak kereta sekaligus
 - ✅ **Per-Train Provider** - Setiap kereta bisa pakai provider berbeda
-- ✅ **Per-Train Proxy** - Setiap kereta (tiketcom/bookingkai) bisa pakai proxy berbeda
+- ✅ **Per-Provider Proxy** - Tiap provider bisa pakai proxy sendiri, atau tanpa proxy
+- ✅ **Provider Cadangan** - Satu kereta bisa dipantau lewat beberapa provider sekaligus; satu mati, yang lain tetap jalan
 - ✅ **Browser Queue** - BookingKAI requests diproses serial via shared queue (anti rate-limit)
 - ✅ **Wildcard Train Name** - Pakai `"any"` / `"*"` untuk monitor semua kereta di rute
 - ✅ **Filter Harga** - Filter tiket berdasarkan harga maksimal (Rupiah)
@@ -14,7 +17,7 @@ Bot Telegram untuk monitoring ketersediaan tiket kereta api dari TiketKai, Trave
 - ✅ **Sleep Mode** - Pause semua monitoring sementara dengan auto-resume terjadwal
 - ✅ **YAML Config** - Konfigurasi mudah via file YAML
 - ✅ **Startup Validation** - Verifikasi kereta ada sebelum monitoring
-- ✅ **Telegram Bot** - Notifikasi real-time via Telegram
+- ✅ **Telegram Bot** - Notifikasi via Telegram pada pengecekan berikutnya setelah kursi muncul di provider
 - ✅ **Webhook Mode** - Menggunakan Cloudflare Tunnel
 - ✅ **Smart Notification** - Kirim notifikasi hanya jika ada kursi tersedia
 
@@ -50,7 +53,7 @@ python3 -m venv .venv
 cp config.yml.example config.yml
 ```
 
-> **Note:** BookingKAI memakai dua tahap: `curl_cffi` (impersonate acak dari
+> **Note:** Bagian ini hanya berlaku kalau `booking.kai.id` dibuka lagi. BookingKAI memakai dua tahap: `curl_cffi` (impersonate acak dari
 > `chrome124`/`chrome120`/`safari17_2_ios`, tanpa browser sama sekali) lebih dulu, lalu
 > [Camoufox](https://github.com/daijro/camoufox) — Firefox anti-fingerprint —
 > hanya kalau tahap pertama gagal. Tahap 1 tidak menjalankan browser sama
@@ -137,8 +140,9 @@ trains:
     interval: 300
     notes: "Pulang kampung"
     providers:
-      - traveloka
-      - tiketkai
+      - tiketcom
+      - traveloka        # tambah proxy_url kalau IP servermu ditolak (HTTP 405)
+      - tiketkeretaapi   # cadangan: hasilnya di-cache sekitar 30 menit
 
   # Wildcard: monitor SEMUA kereta di rute ini (tidak filter nama)
   # Tanda petik tidak wajib di YAML: `name: any` dan `name: "any"` identik
@@ -148,7 +152,7 @@ trains:
     date: "2026-04-05"
     interval: 300
     providers:
-      - traveloka
+      - tiketcom
 
   # Filter harga: hanya notif jika tersedia dengan harga <= Rp 350.000
   - name: BOGOWONTO
@@ -158,7 +162,7 @@ trains:
     interval: 300
     max_price: 350000
     providers:
-      - tiketkai
+      - tiketcom
 
   # Filter jam keberangkatan: hanya notif jika kereta berangkat jam 06:00–14:59
   # Hanya berlaku untuk provider bookingkai
@@ -180,7 +184,7 @@ trains:
     interval: 300
     max_price: 500000
     providers:
-      - traveloka
+      - tiketcom
 
   # Kereta dengan provider yang butuh proxy
   - name: ARGO DWIPANGGA
@@ -189,11 +193,9 @@ trains:
     date: "2026-02-17"
     interval: 300
     providers:
-      - traveloka
-      - name: tiketcom
+      - tiketcom
+      - name: traveloka
         proxy_url: "socks5h://127.0.0.1:40000"
-      - name: bookingkai
-        proxy_url: "socks5://127.0.0.1:40000"
 ```
 
 > **Note:** Format lama (single `provider` + `proxy_url`) masih didukung untuk backward compatibility.
@@ -295,6 +297,7 @@ install dependency Python:
 
 ```bash
 .venv/bin/python scripts/test_telegram_security.py
+.venv/bin/python scripts/test_providers_offline.py
 ```
 
 ## Telegram Commands
@@ -353,14 +356,32 @@ install dependency Python:
 
 ## Providers
 
-| Provider | API | Notes |
-|----------|-----|-------|
-| **tiketkai** | TiketKai.com | AES encrypted |
-| **traveloka** | Traveloka.com | Direct JSON |
-| **tiketcom** | Tiket.com | TLS/JA3 impersonation via [curl_cffi](https://github.com/lexiforest/curl_cffi) (pip package, tanpa binary eksternal), support proxy |
-| **bookingkai** | booking.kai.id | Official KAI, dua tahap: `curl_cffi` impersonate acak (tanpa browser) lalu fallback [Camoufox](https://github.com/daijro/camoufox) (Firefox anti-fingerprint, lazy-launch), shared queue (serial), support proxy, filter jam berangkat |
+Status per 25 Desember 2026, diuji dari satu VPS. Hasil di jaringanmu bisa berbeda.
+
+| Provider | Sumber | Status | Catatan |
+|----------|--------|--------|---------|
+| **tiketkeretaapi** | TiketKeretaApi.com (agen) | ✅ Jalan tanpa proxy | HTML biasa, tanpa login. Angka sisa kursi hanya muncul saat tinggal sedikit, selebihnya "Tersedia" |
+| **tiketcom** | Tiket.com | ✅ Jalan tanpa proxy | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Angkanya bisa terlambat beberapa menit, jadi lebih cocok sebagai cadangan |
+| **traveloka** | Traveloka.com | ⚠️ Tergantung IP | JSON. IP yang ditolak mendapat HTTP 405. Memakai cookie sesi bawaan di `traveloka.py`; kalau kedaluwarsa, API membalas 401 |
+| **tiketkai** | TiketKai.com | ❌ HTTP 403 | Payload AES. Diblokir Cloudflare dari semua server yang dicoba |
+| **bookingkai** | booking.kai.id (resmi) | ❌ HTTP 503 | Hanya menampilkan pengumuman pindah ke aplikasi Access by KAI. Kode dipertahankan kalau situsnya dibuka lagi |
+
+Tidak satu pun dari ini API resmi untuk publik. `robots.txt` TiketKeretaApi.com
+(`/train/*`) dan Tiket.com (`*/ms-gateway`) meminta bot tidak merayapi jalur yang
+dipakai provider di atas. Pakai untuk kebutuhan pribadi, jangan turunkan
+interval di bawah 60 detik, dan berhenti kalau situsnya menolak. Untuk layanan
+publik atau komersial, daftar sebagai mitra KAI atau lewat agregator resmi.
 
 ## Troubleshooting
+
+### BookingKAI: "only shows the 'Access by KAI app only' notice"
+Situsnya memang tidak menampilkan jadwal lagi, jadi proxy atau browser tidak akan
+membantu. Ganti provider ke `traveloka` dan `tiketcom`.
+
+### Semua provider error bersamaan
+Cek apakah semuanya lewat proxy yang sama. Kalau proxy itu mati, provider cadangan
+ikut mati. Biarkan `tiketkeretaapi` dan `tiketcom` tanpa `proxy_url`, dan pakai
+proxy hanya untuk provider yang menolak IP servermu.
 
 ### Train not found on startup
 Pastikan nama kereta sesuai dengan yang tampil di provider. Atau gunakan `name: "any"` sementara untuk melihat daftar kereta yang tersedia di rute tersebut.
