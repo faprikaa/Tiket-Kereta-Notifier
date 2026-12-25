@@ -375,6 +375,7 @@ Tidak ada provider yang realtime seperti `booking.kai.id` dulu. Pada pengamatan
 sekitar 40 menit di rute Gambir-Bandung dan sebaliknya, angka kursi tiap provider
 hanya berubah serentak satu atau dua kali per arah. Di antaranya angka tetap
 sama, jadi kursi baru bisa terlambat terlihat sampai sekitar setengah jam.
+`tickethub` baru diamati 13 menit dan berubah satu kali per arah.
 
 Jumlah kereta tersedia yang angkanya sama dengan aplikasi Access by KAI, dari 10
 kereta di dua arah itu:
