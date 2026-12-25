@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import yaml
 
-VALID_PROVIDERS = {"bookingtogo", "tickethub", "tiketkai", "traveloka", "tiketcom", "bookingkai", "tiketkeretaapi"}
+from .utils import today_wib
+
+# Values still in config.yml.example count as "not filled in".
+PLACEHOLDERS = {"", "YOUR_BOT_TOKEN", "YOUR_CHAT_ID"}
 
 
 class ConfigError(Exception):
@@ -26,7 +28,7 @@ class ProviderEntry:
             return ProviderEntry(name=raw)
         if isinstance(raw, dict):
             return ProviderEntry(name=raw.get("name", ""), proxy_url=raw.get("proxy_url", "") or "")
-        raise ConfigError(f"invalid provider entry: {raw!r}")
+        raise ConfigError(f"isi `providers` tidak dikenali: {raw!r}")
 
 
 @dataclass
@@ -44,23 +46,22 @@ class TrainConfig:
 
     def validate(self) -> None:
         if not self.origin:
-            raise ConfigError(f"origin is required for train {self.name}")
+            raise ConfigError("`origin` belum diisi (kode stasiun asal)")
         if not self.destination:
-            raise ConfigError(f"destination is required for train {self.name}")
+            raise ConfigError("`destination` belum diisi (kode stasiun tujuan)")
         if not self.date:
-            raise ConfigError(f"date is required for train {self.name}")
+            raise ConfigError("`date` belum diisi (format YYYY-MM-DD)")
         try:
             datetime.strptime(self.date, "%Y-%m-%d")
         except ValueError as e:
-            raise ConfigError(f"invalid date format for train {self.name} (expected YYYY-MM-DD): {e}") from e
+            raise ConfigError(f"tanggal '{self.date}' salah, pakai format YYYY-MM-DD") from e
         if not self.providers:
-            raise ConfigError(f"at least one provider is required for train {self.name}")
+            raise ConfigError("`providers` belum diisi")
+        from .providers import PROVIDERS  # here, because providers import this module
+
         for p in self.providers:
-            if p.name.lower() not in VALID_PROVIDERS:
-                raise ConfigError(
-                    f"unknown provider '{p.name}' for train {self.name} "
-                    f"(use: {', '.join(sorted(VALID_PROVIDERS))})"
-                )
+            if p.name.lower() not in PROVIDERS:
+                raise ConfigError(f"provider '{p.name}' tidak ada, pilihannya: {', '.join(PROVIDERS)}")
 
 
 @dataclass
@@ -114,22 +115,32 @@ class Config:
     flat_trains: list[FlatTrainConfig] = field(default_factory=list)
 
     def validate(self) -> None:
-        if not self.telegram.bot_token:
-            raise ConfigError("telegram.bot_token is required in config.yml")
-        if not self.telegram.chat_id:
-            raise ConfigError("telegram.chat_id is required in config.yml")
+        if self.telegram.bot_token in PLACEHOLDERS:
+            raise ConfigError("telegram.bot_token belum diisi")
+        if self.telegram.chat_id in PLACEHOLDERS:
+            raise ConfigError("telegram.chat_id belum diisi")
         if not self.trains:
-            raise ConfigError("at least one train configuration is required")
+            raise ConfigError("`trains` masih kosong, isi minimal satu kereta")
         for i, train in enumerate(self.trains):
             try:
                 train.validate()
             except ConfigError as e:
-                raise ConfigError(f"train #{i + 1}: {e}") from e
-        if not self.flat_trains:
-            raise ConfigError("no provider configured for any train")
+                raise ConfigError(f"kereta #{i + 1} ({train.name}): {e}") from e
+
+    def drop_past_trains(self) -> list[TrainConfig]:
+        """Remove trains whose date has passed, so one old entry can't stop the rest."""
+        today = today_wib()
+        past = [t for t in self.trains if t.date < today]
+        if len(past) == len(self.trains):
+            raise ConfigError("semua tanggal di `trains` sudah lewat, ganti `date` di config")
+        self.trains = [t for t in self.trains if t.date >= today]
+        flatten(self)
+        return past
 
 
-def _process(cfg: Config) -> None:
+def flatten(cfg: Config) -> None:
+    """Fill cfg.flat_trains: one entry per train and provider."""
+    cfg.flat_trains = []
     for train in cfg.trains:
         if train.interval <= 0:
             train.interval = 300
@@ -157,12 +168,14 @@ def load(path: str) -> Config:
     try:
         with open(path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f) or {}
+    except FileNotFoundError as e:
+        raise ConfigError(f"{path} tidak ada. Buat dengan: python main.py init") from e
     except OSError as e:
-        print(f"Failed to read config file {path}: {e}", file=sys.stderr)
-        sys.exit(1)
+        raise ConfigError(f"{path} tidak bisa dibaca: {e.strerror}") from e
     except yaml.YAMLError as e:
-        print(f"Failed to parse YAML config: {e}", file=sys.stderr)
-        sys.exit(1)
+        raise ConfigError(f"{path} bukan YAML yang benar: {e}") from e
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path} bukan config yang benar")
 
     telegram_raw = raw.get("telegram") or {}
     webhook_raw = raw.get("webhook") or {}
@@ -178,9 +191,9 @@ def load(path: str) -> Config:
         trains.append(
             TrainConfig(
                 name=str(t.get("name", "")),
-                origin=str(t.get("origin", "")),
-                destination=str(t.get("destination", "")),
-                date=str(t.get("date", "")),
+                origin=str(t.get("origin") or "").strip().upper(),
+                destination=str(t.get("destination") or "").strip().upper(),
+                date=str(t.get("date") or ""),
                 interval=int(t.get("interval") or 300),
                 notes=str(t.get("notes", "") or ""),
                 max_price=int(t.get("max_price") or 0),
@@ -204,5 +217,5 @@ def load(path: str) -> Config:
         browser=BrowserConfig(headless=bool(browser_raw.get("headless", True))),
         trains=trains,
     )
-    _process(cfg)
+    flatten(cfg)
     return cfg

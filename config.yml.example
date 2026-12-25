@@ -1,109 +1,26 @@
 # yaml-language-server: $schema=./config.schema.json
-# Tiket Kereta Notifier - Configuration
-# Copy to config.yml; fill credentials and replace ALL example travel dates.
-# Docker: keep browser.headless true; see README for config file permissions.
+#
+# Cara termudah: python main.py init (tanya jawab, lalu file ini jadi sendiri).
+# Manual: salin ke config.yml, isi token dan chat ID, ganti rute dan tanggal.
+# Penjelasan semua isian: docs/konfigurasi.md
 
 telegram:
-  bot_token: "YOUR_BOT_TOKEN"
-  # Numeric chat ID; only this chat may run commands. All members can if a group.
-  chat_id: "YOUR_CHAT_ID"
-
-webhook:
-  # Polling by default. Webhook uses cloudflared and an automatic secret token.
-  enabled: false
-  port: 8080
-
-# Dipakai Camoufox (Firefox), fallback BookingKAI. Key lama chromium_path &
-# user_data_dir sudah dihapus — kalau masih ada di config kamu, diabaikan.
-browser:
-  headless: true
+  bot_token: "YOUR_BOT_TOKEN"   # dari @BotFather
+  chat_id: "YOUR_CHAT_ID"       # hanya chat ini yang bisa memerintah bot
 
 trains:
-  # Satu entry per kereta, bisa punya banyak provider
-  - name: BENGAWAN
-    origin: LPN
+  - name: BENGAWAN              # "any" = semua kereta di rute ini
+    origin: LPN                 # cari kode: python main.py stations yogyakarta
     destination: CKR
-    date: "2026-04-02"
-    interval: 300
-    notes: "Pulang kampung"
-    # Pakai minimal dua provider supaya satu yang error tidak mematikan pemantauan.
-    # tickethub, tiketkeretaapi, dan bookingtogo jalan tanpa proxy; bookingtogo
-    # membuka browser tiap cek (lebih dari 500 MB RAM, sebentar).
-    # traveloka (HTTP 405) dan tiketkai (HTTP 403) biasanya menolak IP server;
-    # isi proxy_url dengan proxy berkoneksi rumah.
-    # Angka tiap provider diperbarui berkala di menit yang berbeda, jadi makin
-    # banyak provider makin cepat kursi baru ketahuan.
-    providers:
+    date: "2027-01-31"
+    interval: 300               # detik, minimal 60
+    # max_price: 350000         # opsional, rupiah per orang
+    # min_departure_hour: 6     # opsional, berangkat paling pagi jam 06:00
+    # max_departure_hour: 14    # opsional, berangkat paling malam jam 14:59
+    # notes: "Pulang kampung"   # opsional, ikut tampil di notifikasi
+    providers:                  # makin banyak makin cepat ketahuan, lihat docs/provider.md
       - tickethub
       - tiketkeretaapi
-      - bookingtogo
-      - traveloka
-      - tiketkai
-
-  # Wildcard: name "any" atau "*" = ambil semua kereta yang ada di rute tersebut
-  # Berguna jika kamu tidak peduli kereta apa, asal ada kursi
-  # Tanda petik tidak wajib: `name: any` dan `name: "any"` sama saja
-  # - name: any
-  #   origin: GMR
-  #   destination: YK
-  #   date: "2026-04-02"
-  #   interval: 300
-  #   providers:
-  #     - tickethub
-
-  # Filter harga: max_price = harga maksimal dalam Rupiah (0 atau tidak diisi = tanpa filter)
-  # Contoh: hanya notifikasi jika harga tiket <= Rp 350.000
-  # - name: BENGAWAN
-  #   origin: LPN
-  #   destination: CKR
-  #   date: "2026-04-02"
-  #   interval: 300
-  #   max_price: 350000
-  #   providers:
-  #     - tickethub
-
-  # Kombinasi wildcard + price filter: semua kereta di rute ini yang <= Rp 500.000
-  # - name: "*"
-  #   origin: GMR
-  #   destination: YK
-  #   date: "2026-04-02"
-  #   interval: 300
-  #   max_price: 500000
-  #   providers:
-  #     - tickethub
-
-  # Filter jam keberangkatan: min_departure_hour dan max_departure_hour (0 = tanpa filter)
-  # Hanya berlaku untuk provider bookingkai, yang sejak Desember 2026 tidak
-  # menghasilkan data karena booking.kai.id mengarahkan ke aplikasi Access by KAI.
-  # Contoh: notifikasi hanya untuk kereta yang berangkat antara jam 06:00 – 14:59
-  # - name: BENGAWAN
-  #   origin: LPN
-  #   destination: CKR
-  #   date: "2026-04-02"
-  #   interval: 300
-  #   min_departure_hour: 6   # minimal jam 06:00
-  #   max_departure_hour: 14  # maksimal jam 14:59
-  #   providers:
-  #     - bookingkai
-
-  # Contoh: kereta dengan provider yang butuh proxy
-  # Docker + proxy di host: ganti 127.0.0.1 dengan host.docker.internal.
-  # Proxy harus menerima koneksi dari bridge Docker; jangan buka ke publik.
-  # - name: ARGO DWIPANGGA
-  #   origin: GMR
-  #   destination: YK
-  #   date: "2026-02-17"
-  #   interval: 300
-  #   providers:
-  #     - tickethub
-  #     - name: traveloka
-  #       proxy_url: "socks5h://127.0.0.1:40000"
-
-  # Backward compatible: format lama (single provider) masih bisa dipakai
-  # - name: GAJAYANA
-  #   origin: BD
-  #   destination: SGU
-  #   date: "2026-02-18"
-  #   provider: tickethub
-  #   proxy_url: "socks5h://127.0.0.1:40000"
-  #   interval: 120
+      # - bookingtogo           # butuh ./setup.sh --browser
+      # - name: traveloka       # butuh proxy berkoneksi rumah
+      #   proxy_url: "socks5h://127.0.0.1:1080"

@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Same verified amd64 release as scripts/setup-ubuntu.sh.
+# Same verified amd64 release as setup.sh.
 RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
@@ -17,8 +17,8 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
     && chmod 755 /usr/local/bin/cloudflared \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt ./
-RUN pip install -r requirements.txt \
+COPY requirements.txt requirements-browser.txt ./
+RUN pip install -r requirements.txt -r requirements-browser.txt \
     && python -m playwright install-deps firefox \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 notifier \

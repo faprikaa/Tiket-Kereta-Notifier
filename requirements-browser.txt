@@ -1,0 +1,2 @@
+# Hanya untuk provider bookingtogo. Pasang lewat ./setup.sh --browser
+camoufox[geoip]>=0.4

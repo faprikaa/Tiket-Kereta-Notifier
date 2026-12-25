@@ -12,8 +12,8 @@ past a real challenge.
 curl_cffi is already in requirements.txt — no extra install needed.
 
 Usage:
-    .venv/bin/python scripts/test_bookingkai_curl_cffi.py --origin LPN --dest CKR --date 2026-09-04
-    .venv/bin/python scripts/test_bookingkai_curl_cffi.py --origin LPN --dest CKR --date 2026-09-04 --impersonate safari17_2_ios
+    .venv/bin/python scripts/probe_bookingkai_curl_cffi.py --origin LPN --dest CKR --date 2026-09-04
+    .venv/bin/python scripts/probe_bookingkai_curl_cffi.py --origin LPN --dest CKR --date 2026-09-04 --impersonate safari17_2_ios
 """
 
 from __future__ import annotations

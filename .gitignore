@@ -10,10 +10,11 @@ compose.override.yml
 # Python
 .venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 .cache/
 
-# debug output from scripts/test_bookingkai*.py
+# debug output from scripts/probe_bookingkai*.py
 bookingkai_debug*.html
 screen.jpg
 cf_template.png

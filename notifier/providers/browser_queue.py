@@ -15,7 +15,7 @@ Two-stage strategy against Cloudflare on booking.kai.id, cheapest first:
 A strategy sweep over 11 approaches found only these two clear the site;
 nodriver, plain/patched Playwright across all three engines, and DrissionPage
 all got the WAF block page. Only the two winners are kept in
-scripts/test_bookingkai_*.py.
+scripts/probe_bookingkai_*.py.
 
 All bookingkai train configs share one queue so requests are serialized —
 this keeps Cloudflare's `cf_clearance` cookie alive across requests instead of
@@ -199,8 +199,8 @@ class BrowserQueue:
                 from camoufox.async_api import AsyncCamoufox
             except ImportError as e:
                 raise RuntimeError(
-                    "camoufox is not installed, so the BookingKAI fallback is unavailable.\n"
-                    "Install it with: pip install -U 'camoufox[geoip]' && python -m camoufox fetch"
+                    "camoufox is not installed, so the BookingKAI fallback is unavailable. "
+                    "Install it with: ./setup.sh --browser"
                 ) from e
 
             # Camoufox 0.5 removed the old os/locale/geoip fingerprint

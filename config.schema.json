@@ -35,7 +35,7 @@
     },
     "browser": {
       "type": "object",
-      "description": "Browser settings for the BookingKAI Camoufox fallback",
+      "description": "Hanya dipakai provider bookingkai",
       "properties": {
         "headless": {
           "type": "boolean",
@@ -53,7 +53,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Nama kereta yang ingin dimonitor"
+            "description": "Nama kereta, boleh sebagian. any atau * untuk semua kereta di rute"
           },
           "origin": {
             "type": "string",
@@ -87,13 +87,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 23,
-            "description": "Jam keberangkatan minimum (0-23). Hanya untuk provider bookingkai. 0 = tanpa filter."
+            "description": "Jam keberangkatan paling awal (0-23). 0 = tanpa filter."
           },
           "max_departure_hour": {
             "type": "integer",
             "minimum": 0,
             "maximum": 23,
-            "description": "Jam keberangkatan maksimum (0-23). Hanya untuk provider bookingkai. 0 = tanpa filter."
+            "description": "Jam keberangkatan paling akhir (0-23), menitnya ikut sampai :59. 0 = tanpa filter."
           },
           "providers": {
             "type": "array",

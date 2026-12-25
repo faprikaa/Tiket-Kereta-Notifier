@@ -12,7 +12,7 @@ Install:
     .venv/bin/python -m camoufox fetch
 
 Usage:
-    .venv/bin/python scripts/test_bookingkai_camoufox.py --origin LPN --dest CKR --date 2026-09-04
+    .venv/bin/python scripts/probe_bookingkai_camoufox.py --origin LPN --dest CKR --date 2026-09-04
 """
 
 from __future__ import annotations

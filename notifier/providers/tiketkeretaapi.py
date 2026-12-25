@@ -93,6 +93,7 @@ def _parse_trains(html: str) -> list[Train]:
 
 class TiketKeretaApiProvider(BaseProvider):
     provider_key = "tiketkeretaapi"
+    emoji = "🚆"
     include_class_in_notify = True
     default_interval = 300.0  # polling faster gains nothing, see Freshness above
 

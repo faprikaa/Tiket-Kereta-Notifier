@@ -2,6 +2,7 @@
 **
 !Dockerfile
 !requirements.txt
+!requirements-browser.txt
 !main.py
 !cloudflared.yml
 !notifier/

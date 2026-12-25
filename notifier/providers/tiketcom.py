@@ -69,6 +69,7 @@ def _parse_trains(journeys: list[dict]) -> list[Train]:
 
 class TiketcomProvider(BaseProvider):
     provider_key = "tiketcom"
+    emoji = "🎫"
     include_class_in_notify = True
     default_interval = 300.0
 

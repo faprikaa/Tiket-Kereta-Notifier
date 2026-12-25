@@ -18,11 +18,11 @@ def check(cfg: Config) -> None:
     missing: list[str] = []
 
     if cfg.webhook.enabled and not _command_available("cloudflared"):
-        missing.append("cloudflared (run ./scripts/setup-ubuntu.sh)")
+        missing.append("cloudflared (jalankan ./setup.sh --webhook, atau pakai webhook.enabled: false)")
 
     if missing:
         details = "\n- ".join(sorted(missing))
-        raise PreflightError(f"missing runtime dependencies:\n- {details}")
+        raise PreflightError(f"program yang dibutuhkan belum terpasang:\n- {details}")
 
 
 def _command_available(name: str) -> bool:

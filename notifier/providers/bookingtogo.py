@@ -82,6 +82,7 @@ def _parse_trains(text: str) -> list[Train]:
 
 class BookingToGoProvider(BaseProvider):
     provider_key = "bookingtogo"
+    emoji = "🧳"
     include_class_in_notify = True
     default_interval = 300.0
 
@@ -109,7 +110,7 @@ class BookingToGoProvider(BaseProvider):
             from playwright.async_api import TimeoutError as PlaywrightTimeout
         except ImportError as e:
             raise RuntimeError(
-                "bookingtogo needs a browser: pip install -U 'camoufox[geoip]' && python -m camoufox fetch"
+                "bookingtogo butuh browser, jalankan: ./setup.sh --browser"
             ) from e
 
         kwargs: dict = {"headless": True}

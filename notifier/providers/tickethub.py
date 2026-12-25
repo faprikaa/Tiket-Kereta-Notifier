@@ -60,6 +60,7 @@ def _parse_trains(offers: list[dict]) -> list[Train]:
 
 class TicketHubProvider(BaseProvider):
     provider_key = "tickethub"
+    emoji = "🎟️"
     include_class_in_notify = True
     default_interval = 300.0
 

@@ -94,6 +94,7 @@ def _parse_trains(data: dict) -> list[Train]:
 
 class TravelokaProvider(BaseProvider):
     provider_key = "traveloka"
+    emoji = "✈️"
     include_class_in_notify = False
     default_interval = 300.0
 

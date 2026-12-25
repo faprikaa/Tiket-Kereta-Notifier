@@ -91,6 +91,7 @@ def _parse_trains(data: list[dict]) -> list[Train]:
 
 class TiketKaiProvider(BaseProvider):
     provider_key = "tiketkai"
+    emoji = "🚉"
     include_class_in_notify = True
     default_interval = 300.0
 

@@ -2,6 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+WIB = timezone(timedelta(hours=7))
+
+
+def today_wib() -> str:
+    """Today in Jakarta as YYYY-MM-DD, whatever the server's timezone is."""
+    return datetime.now(WIB).strftime("%Y-%m-%d")
+
 
 def is_wildcard(name: str) -> bool:
     """Report whether name is a wildcard train name ("any" or "*")."""

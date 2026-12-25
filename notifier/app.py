@@ -1,22 +1,15 @@
-"""Application wiring: provider construction, startup validation, bot lifecycle."""
+"""Everything that happens while the bot runs: startup checks, schedulers, Telegram loop."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 
-from .config import Config, FlatTrainConfig
-from .preflight import PreflightError, check as preflight_check
-from .providers import (
-    BookingKaiProvider,
-    BookingToGoProvider,
-    BrowserQueue,
-    TicketHubProvider,
-    TiketcomProvider,
-    TiketKeretaApiProvider,
-    TiketKaiProvider,
-    TravelokaProvider,
-)
+from . import preflight
+from .bot_commands import register_commands
+from .config import Config, ConfigError, FlatTrainConfig
+from .providers import BrowserQueue, build_provider
 from .providers.base import BaseProvider
 from .telegram_client import Bot, TelegramClient
 from .tunnel import Tunnel
@@ -26,8 +19,70 @@ from .webhook_server import WebhookServer
 STAGGER_DELAY = 15.0  # seconds between trains on the same provider, to avoid bursts
 
 
+# Exit code for problems a restart cannot fix (bad config, unknown train). The
+# systemd unit from setup.sh does not restart on it, so it won't spam Telegram.
+EXIT_CONFIG = 2
+
+
 class StartupError(Exception):
     pass
+
+
+async def run(cfg: Config, logger: logging.Logger) -> int:
+    """Run until SIGINT/SIGTERM. Returns the process exit code."""
+    try:
+        cfg.validate()
+        for train in cfg.drop_past_trains():
+            logger.warning("Skipping train, date has passed train=%s date=%s", train.name, train.date)
+        preflight.check(cfg)
+    except (ConfigError, preflight.PreflightError) as e:
+        logger.error("%s", e)
+        return EXIT_CONFIG
+
+    telegram = TelegramClient(cfg.telegram.bot_token, cfg.telegram.chat_id, logger)
+    bot = Bot(telegram, logger)
+    providers, bk_queue = await build_providers(logger, cfg)
+    tasks: list[asyncio.Task] = []
+    try:
+        register_commands(bot, telegram, providers, cfg)
+
+        # Trains sharing a provider start apart, so they don't all hit it at once.
+        position: dict[str, int] = {}
+        for provider in providers:
+            n = position.get(provider.provider_key, 0)
+            position[provider.provider_key] = n + 1
+            tasks.append(asyncio.create_task(_run_scheduler(provider, telegram, n * STAGGER_DELAY)))
+        logger.info("Started train monitors count=%d", len(providers))
+
+        try:
+            warnings = await validate_trains_exist(logger, providers, cfg)
+        except StartupError as e:
+            logger.error("Train validation failed: %s", e)
+            await telegram.send_message(f"❌ Bot gagal start!\n{e}")
+            return EXIT_CONFIG
+        for warning in warnings:
+            await telegram.send_message(f"⚠️ {warning}")
+
+        shutdown = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, shutdown.set)
+
+        await run_bot(logger, cfg, telegram, bot, len(providers), shutdown)
+        logger.info("Shutdown complete")
+        return 0
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if bk_queue is not None:
+            await bk_queue.close()
+        await telegram.close()
+
+
+async def _run_scheduler(provider: BaseProvider, telegram: TelegramClient, delay: float) -> None:
+    await asyncio.sleep(delay)
+    await provider.start_scheduler(telegram.send_message)
 
 
 async def build_providers(
@@ -46,7 +101,7 @@ async def build_providers(
             break
 
     for i, flat in enumerate(cfg.flat_trains):
-        provider = _build_provider(logger, flat, i + 1, bk_queue)
+        provider = build_provider(logger, flat, i + 1, bk_queue)
         providers.append(provider)
         logger.info(
             "Initialized train monitor train=%s provider=%s route=%s→%s date=%s interval=%ss",
@@ -56,98 +111,44 @@ async def build_providers(
     return providers, bk_queue
 
 
-def _build_provider(logger: logging.Logger, flat: FlatTrainConfig, index: int, bk_queue: BrowserQueue | None) -> BaseProvider:
-    if flat.provider_name == "bookingtogo":
-        return BookingToGoProvider(logger, flat, index)
-    if flat.provider_name == "tickethub":
-        return TicketHubProvider(logger, flat, index)
-    if flat.provider_name == "tiketkai":
-        return TiketKaiProvider(logger, flat, index)
-    if flat.provider_name == "traveloka":
-        return TravelokaProvider(logger, flat, index)
-    if flat.provider_name == "tiketcom":
-        return TiketcomProvider(logger, flat, index)
-    if flat.provider_name == "tiketkeretaapi":
-        return TiketKeretaApiProvider(logger, flat, index)
-    if flat.provider_name == "bookingkai":
-        assert bk_queue is not None
-        return BookingKaiProvider(logger, flat, index, bk_queue)
-    raise StartupError(f"unknown provider '{flat.provider_name}' (use: bookingtogo, tickethub, tiketkai, traveloka, tiketcom, bookingkai, tiketkeretaapi)")
+async def validate_trains_exist(logger: logging.Logger, providers: list[BaseProvider], cfg: Config) -> list[str]:
+    """Check that every configured train name exists on its route.
 
-
-def has_backup_provider(cfg: Config, flat: FlatTrainConfig) -> bool:
-    """True when another provider watches the same train, route and date."""
-    def key(f: FlatTrainConfig) -> tuple[str, str, str, str]:
-        return f.name.lower(), f.origin, f.destination, f.date
-
-    return any(f.provider_name != flat.provider_name and key(f) == key(flat) for f in cfg.flat_trains)
-
-
-async def test_tiketcom_connection(logger: logging.Logger, provider: TiketcomProvider) -> None:
-    logger.info("Testing Tiket.com connection...")
-    try:
-        trains = await provider.search()
-    except Exception as e:
-        low = str(e).lower()
-        if any(k in low for k in ("turnstile", "captcha", "challenge", "ray-id", "cloudflare")):
-            raise StartupError("⚠️ Tiket.com is blocked by Turnstile/Captcha! Try using proxy_url in config") from e
-        raise StartupError(f"connection test failed: {e}") from e
-    logger.info("✅ Tiket.com connection OK trains_found=%d", len(trains))
-
-
-async def validate_trains_exist(logger: logging.Logger, providers: list[BaseProvider], cfg: Config) -> None:
-    """Groups trains by (name, origin, destination, date) and validates each group once.
-
-    If one provider errors or doesn't find the train, the next provider in the
-    same group is tried before failing.
+    One provider that finds the train is enough. If every provider answered and
+    none knows the name, the config is wrong: StartupError. If some errored, the
+    name may still be right, so keep monitoring and return a warning for the user.
     """
-    groups: dict[tuple[str, str, str, str], list[int]] = {}
-    order: list[tuple[str, str, str, str]] = []
+    groups: dict[tuple[str, str, str, str], list[BaseProvider]] = {}
+    for flat, provider in zip(cfg.flat_trains, providers):
+        if flat.name and not is_wildcard(flat.name):
+            groups.setdefault((flat.name, flat.origin, flat.destination, flat.date), []).append(provider)
 
-    for i, flat in enumerate(cfg.flat_trains):
-        if is_wildcard(flat.name) or not flat.name:
-            logger.info("No train name filter, skipping validation route=%s→%s", flat.origin, flat.destination)
-            continue
-        key = (flat.name.lower(), flat.origin, flat.destination, flat.date)
-        if key not in groups:
-            order.append(key)
-        groups.setdefault(key, []).append(i)
-
-    for key in order:
-        indices = groups[key]
-        flat = cfg.flat_trains[indices[0]]
-        target = flat.name.lower()
-
-        validated = False
-        last_err: Exception | None = None
-
-        for idx in indices:
-            provider = providers[idx]
-            provider_name = cfg.flat_trains[idx].provider_name
-            logger.info("Validating train... train=%s provider=%s", flat.name, provider_name)
-
+    warnings: list[str] = []
+    for (name, origin, destination, date), group in groups.items():
+        available: set[str] = set()
+        errors: list[str] = []
+        found = False
+        for provider in group:
             try:
-                trains = await provider.search()
-            except Exception as e:
-                logger.warning("Validation failed, trying next provider train=%s provider=%s error=%s", flat.name, provider_name, e)
-                last_err = e
+                trains = await provider.search_all()
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Validation failed, trying next provider train=%s provider=%s error=%s",
+                               name, provider.provider_key, e)
+                errors.append(f"{provider.provider_key}: {e}")
                 continue
-
-            matched = next((t for t in trains if target in t.name.lower()), None)
-            if matched is not None:
-                logger.info("✓ Train found train=%s matched=%s availability=%s via=%s",
-                            flat.name, matched.name, matched.availability, provider_name)
-                validated = True
+            if any(name.lower() in t.name.lower() for t in trains):
+                logger.info("✓ Train found train=%s via=%s", name, provider.provider_key)
+                found = True
                 break
+            available.update(t.name for t in trains)
 
-            names = [t.name for t in trains]
-            last_err = RuntimeError(
-                f"train '{flat.name}' not found on route {flat.origin} → {flat.destination} "
-                f"(date: {flat.date}). Available: {names}"
-            )
-
-        if not validated:
-            raise StartupError(f"failed to validate train {flat.name}: {last_err}")
+        if found:
+            continue
+        route = f"{origin} → {destination} [{date}]"
+        if not errors:
+            raise StartupError(f"Kereta '{name}' tidak ada di {route}. Yang ada: {', '.join(sorted(available)) or '-'}")
+        warnings.append(f"{name} {route}: belum ketemu, tapi tetap dipantau.\n" + "\n".join(e[:200] for e in errors))
+    return warnings
 
 
 HELP_TEXT_TEMPLATE = """🚂 Train Notifier — Monitoring {n} trains

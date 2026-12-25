@@ -17,7 +17,7 @@ if [ ${#files[@]} -eq 0 ]; then
   echo "No cloudflared logs in $dir" >&2
   exit 1
 fi
-IFS=$'\n' files=($(printf '%s\n' "${files[@]}" | sort)); unset IFS
+mapfile -t files < <(printf '%s\n' "${files[@]}" | sort)
 
 case "$arg" in
   follow) exec tail -f "${files[-1]}" ;;

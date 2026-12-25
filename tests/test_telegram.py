@@ -1,21 +1,19 @@
-#!/usr/bin/env python3
-"""Offline regression check: python scripts/test_telegram_security.py."""
+"""Only the configured chat may control the bot, and the bot token stays out of logs."""
 
 import asyncio
 import logging
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import httpx
 
-from notifier import app
+from notifier import app, telegram_client
+from notifier.cli import main
 from notifier.telegram_client import Bot, TelegramClient
 from notifier.webhook_server import WebhookServer
 
 
-async def main() -> None:
+async def check_security() -> None:
     logger = logging.getLogger("security-check")
     telegram = TelegramClient("test-token", "123", logger)
     try:
@@ -65,8 +63,22 @@ async def main() -> None:
         await asyncio.sleep(0)  # Let the cancelled polling task finish.
     finally:
         await telegram.close()
-    print("Telegram security checks passed")
 
 
-if __name__ == "__main__":
-    asyncio.run(main())
+def test_only_the_configured_chat_and_a_valid_secret_get_through():
+    asyncio.run(check_security())
+
+
+def test_token_is_not_logged_when_polling_fails(caplog):
+    async def poll():
+        telegram = TelegramClient("123:SECRET", "1", logging.getLogger("t"))
+        reply = httpx.Response(409, json={"ok": False, "description": "Conflict: webhook is active"})
+        telegram._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: reply))
+        await Bot(telegram, logging.getLogger("t")).poll_once()
+        await telegram.close()
+
+    main(["search", "GMR", "BD", "2020-01-01"])  # any command configures logging
+    with caplog.at_level(logging.INFO), patch.object(telegram_client, "POLL_ERROR_DELAY", 0):
+        asyncio.run(poll())
+    assert "Conflict" in caplog.text
+    assert "SECRET" not in caplog.text

@@ -9,7 +9,10 @@ from datetime import datetime
 
 import httpx
 
+from .utils import WIB
+
 MAX_MESSAGE_LENGTH = 4096
+POLL_ERROR_DELAY = 5.0  # seconds; without it an outage turns polling into a busy loop
 
 
 class RateLimiter:
@@ -54,7 +57,7 @@ class TelegramClient:
         if not target:
             return False
 
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S WIB")
+        timestamp = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
         full_message = f"[{timestamp}] {text}"
         if len(full_message) > MAX_MESSAGE_LENGTH:
             full_message = full_message[: MAX_MESSAGE_LENGTH - 25] + "\n\n[Message truncated]"
@@ -87,13 +90,7 @@ class TelegramClient:
         return False
 
     async def get_updates(self) -> list[dict]:
-        resp = await self._client.get(
-            self._url("getUpdates"),
-            params={"offset": self.last_update_id + 1, "timeout": 5},
-            timeout=15.0,
-        )
-        resp.raise_for_status()
-        return resp.json().get("result", [])
+        return await self._call("getUpdates", {"offset": self.last_update_id + 1, "timeout": 5}, timeout=15.0)
 
     async def set_webhook(self, url: str, secret_token: str) -> None:
         resp = await self._client.post(
@@ -111,6 +108,20 @@ class TelegramClient:
         if not result.get("ok"):
             raise RuntimeError(f"telegram API error: {result.get('description')}")
         self.logger.info("Webhook deleted successfully")
+
+    async def get_me(self) -> dict:
+        return await self._call("getMe")
+
+    async def get_chat(self, chat_id: str) -> dict:
+        return await self._call("getChat", {"chat_id": chat_id})
+
+    async def _call(self, method: str, payload: dict | None = None, timeout: float = 10.0):
+        """Raises RuntimeError with Telegram's own description, never the URL: it holds the token."""
+        resp = await self._client.post(self._url(method), json=payload or {}, timeout=timeout)
+        result = resp.json()
+        if not result.get("ok"):
+            raise RuntimeError(result.get("description") or f"HTTP {resp.status_code}")
+        return result["result"]
 
     async def get_webhook_info(self) -> dict:
         resp = await self._client.get(self._url("getWebhookInfo"))
@@ -151,8 +162,9 @@ class Bot:
     async def poll_once(self) -> None:
         try:
             updates = await self.telegram.get_updates()
-        except (httpx.HTTPError, ValueError) as e:
+        except (httpx.HTTPError, RuntimeError, ValueError) as e:
             self.logger.error("Error getting updates error=%s", e)
+            await asyncio.sleep(POLL_ERROR_DELAY)
             return
 
         for update in updates:

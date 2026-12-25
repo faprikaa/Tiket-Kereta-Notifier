@@ -1,6 +1,6 @@
-"""Shared glue for the scripts/test_bookingkai_*.py strategy scripts.
+"""Shared glue for the scripts/probe_bookingkai_*.py strategy scripts.
 
-Not a strategy itself — every test_bookingkai_*.py script tries a different
+Not a strategy itself — every probe_bookingkai_*.py script tries a different
 browser/library/technique against Cloudflare on booking.kai.id, but they all
 need the same URL-building, CLI args, and "is this page blocked?" reporting.
 Keeping that here means each strategy script only contains the part that's
@@ -72,5 +72,5 @@ def missing_dependency(package: str, install_cmd: str) -> "SystemExit":
     return SystemExit(
         f"'{package}' is not installed.\n"
         f"Install it with:\n  {install_cmd}\n"
-        "(this is an experimental/optional dependency — see scripts/requirements-strategies.txt)"
+        "(this is an experimental/optional dependency)"
     )

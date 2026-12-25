@@ -11,16 +11,6 @@ from .providers.base import BaseProvider
 from .telegram_client import Bot, TelegramClient
 from .utils import format_duration, format_hour_range, format_price, format_rupiah
 
-PROVIDER_EMOJI = {
-    "bookingtogo": "🧳",
-    "tickethub": "🎟️",
-    "traveloka": "✈️",
-    "tiketkai": "🚉",
-    "tiketcom": "🎫",
-    "tiketkeretaapi": "🚆",
-    "bookingkai": "🏛️",
-}
-
 
 class SleepTracker:
     """Tracks per-train (0-indexed) sleep timers so /toggle can cancel them."""
@@ -185,7 +175,7 @@ def register_commands(bot: Bot, telegram: TelegramClient, providers: list[BasePr
                     status_icon = "⏸️"
 
                 last_check = "never" if not status.last_check_time else format_duration(time.time() - status.last_check_time) + " ago"
-                emoji = PROVIDER_EMOJI.get(f.provider_name, "🔌")
+                emoji = provider.emoji
                 label = f.provider_name.upper() + (" (proxy)" if f.proxy_url else "")
 
                 lines.append(f" {status_icon} {emoji} {label} | #{flat_idx + 1} | {int(f.interval)}s | {last_check}")
