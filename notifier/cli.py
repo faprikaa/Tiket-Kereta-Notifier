@@ -152,10 +152,10 @@ async def _check_telegram(cfg: Config, send: bool) -> bool:
         await telegram.get_chat(cfg.telegram.chat_id)
         if send and not await telegram.send_message("✅ Tes dari Tiket Kereta Notifier"):
             raise RuntimeError("pesan tes tidak terkirim")
-    except (httpx.HTTPError, RuntimeError, ValueError) as e:
-        # str(e) of an httpx error may hold the URL, and with it the token.
-        reason = type(e).__name__ if isinstance(e, httpx.HTTPError) else e
-        print(f"❌ Telegram: {reason}. Kalau 'chat not found', kirim pesan ke bot kamu dulu.", file=sys.stderr)
+    except RuntimeError as e:  # Telegram answered "no": wrong token or chat ID
+        raise ConfigError(f"Telegram: {e}. Lihat docs/masalah.md") from e
+    except (httpx.HTTPError, ValueError) as e:
+        print(f"❌ Telegram tidak bisa dihubungi ({type(e).__name__})", file=sys.stderr)
         return False
     finally:
         await telegram.close()

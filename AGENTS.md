@@ -32,6 +32,7 @@ ke `config.yml` dan minta dia mengisi token sendiri.
 | `notifier/providers/browser_queue.py`, `bookingkai_parse.py` | Khusus `bookingkai`, situsnya sedang tutup |
 | `notifier/bot_commands.py`, `notifier/telegram_client.py` | Perintah bot dan API Telegram |
 | `notifier/tunnel.py`, `notifier/webhook_server.py` | Mode webhook, opsional |
+| `scripts/check_browser.py` | Cek browser untuk `bookingtogo` bisa terbuka |
 | `scripts/probe_bookingkai_*.py` | Uji manual ke booking.kai.id, bukan test |
 
 ## Menambah provider

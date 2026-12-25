@@ -22,7 +22,8 @@ RUN pip install -r requirements.txt -r requirements-browser.txt \
     && python -m playwright install-deps firefox \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 notifier \
-    && useradd --create-home --uid 10001 --gid 10001 notifier
+    && useradd --create-home --uid 10001 --gid 10001 notifier \
+    && chown -R notifier:notifier "$(python -c 'from importlib.util import find_spec; print(find_spec("fpgen").submodule_search_locations[0])')"
 
 COPY main.py cloudflared.yml ./
 COPY notifier/ ./notifier/
@@ -31,7 +32,8 @@ COPY notifier/ ./notifier/
 RUN mkdir -p /app/logs && chown notifier:notifier /app/logs
 
 USER notifier
-# Fetch as the runtime user so the fallback finds its browser in the same cache.
+# Fetch as the runtime user: the browser goes to its home, and the fingerprint
+# model into the fpgen package, which is why that directory changed owner above.
 RUN python -m camoufox fetch
 
 CMD ["python", "main.py", "-c", "/app/config.yml"]

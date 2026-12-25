@@ -29,6 +29,7 @@ jobs:
       - run: shellcheck setup.sh scripts/*.sh
       - run: ./setup.sh
       - run: ./setup.sh --check && .venv/bin/python main.py --help
+      - run: ./setup.sh --browser --webhook && .venv/bin/python -W ignore scripts/check_browser.py
 
   docker:
     runs-on: ubuntu-latest
@@ -36,3 +37,4 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker build -t notifier .
       - run: docker run --rm notifier python main.py --help
+      - run: docker run --rm -i notifier python -W ignore - < scripts/check_browser.py

@@ -55,6 +55,24 @@ def test_user_mistakes_exit_with_2(argv, capsys):
     assert capsys.readouterr().err.startswith("❌")
 
 
+def test_check_separates_a_wrong_token_from_an_outage(tmp_path, capsys):
+    path = tmp_path / "c.yml"
+    path.write_text(
+        'telegram: {bot_token: "1:a", chat_id: "2"}\n'
+        'trains: [{name: argo, origin: GMR, destination: BD, date: "2999-01-03", providers: [tickethub, tiketkeretaapi]}]\n'
+    )
+    argv = ["check", "-c", str(path)]
+    a, b = answers([Train("Argo Bromo")], RuntimeError("HTTP 500"))
+    with a, b, patch.object(TelegramClient, "get_chat", AsyncMock()):
+        with patch.object(TelegramClient, "get_me", AsyncMock(return_value={"username": "bot"})):
+            assert main(argv) == 0, "one working provider covers the train"
+        with patch.object(TelegramClient, "get_me", AsyncMock(side_effect=RuntimeError("Unauthorized"))):
+            assert main(argv) == 2
+            assert "Unauthorized" in capsys.readouterr().err
+        with patch.object(TelegramClient, "get_me", AsyncMock(side_effect=httpx.ConnectError("x"))):
+            assert main(argv) == 1
+
+
 def test_station_lookup():
     assert [s.code for s in stations.find(STATIONS, "bandung")] == ["BD", "KAC"]
     assert [s.code for s in stations.find(STATIONS, "bd")] == ["BD"], "an exact code wins"
