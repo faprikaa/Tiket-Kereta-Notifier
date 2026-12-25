@@ -27,12 +27,14 @@ trains:
     interval: 300
     notes: "Pulang kampung"
     # Pakai minimal dua provider supaya satu yang error tidak mematikan pemantauan.
-    # traveloka: tambah proxy_url kalau IP servermu ditolak (HTTP 405).
-    # tiketkeretaapi: cadangan, hasilnya di-cache sekitar 30 menit.
+    # tickethub jalan tanpa proxy. traveloka (HTTP 405) dan tiketkai (HTTP 403)
+    # biasanya menolak IP server; isi proxy_url dengan proxy berkoneksi rumah.
+    # Angka tiap provider diperbarui berkala di menit yang berbeda, jadi makin
+    # banyak provider makin cepat kursi baru ketahuan.
     providers:
-      - tiketcom
+      - tickethub
       - traveloka
-      - tiketkeretaapi
+      - tiketkai
 
   # Wildcard: name "any" atau "*" = ambil semua kereta yang ada di rute tersebut
   # Berguna jika kamu tidak peduli kereta apa, asal ada kursi
@@ -43,7 +45,7 @@ trains:
   #   date: "2026-04-02"
   #   interval: 300
   #   providers:
-  #     - tiketcom
+  #     - tickethub
 
   # Filter harga: max_price = harga maksimal dalam Rupiah (0 atau tidak diisi = tanpa filter)
   # Contoh: hanya notifikasi jika harga tiket <= Rp 350.000
@@ -54,7 +56,7 @@ trains:
   #   interval: 300
   #   max_price: 350000
   #   providers:
-  #     - tiketcom
+  #     - tickethub
 
   # Kombinasi wildcard + price filter: semua kereta di rute ini yang <= Rp 500.000
   # - name: "*"
@@ -64,7 +66,7 @@ trains:
   #   interval: 300
   #   max_price: 500000
   #   providers:
-  #     - tiketcom
+  #     - tickethub
 
   # Filter jam keberangkatan: min_departure_hour dan max_departure_hour (0 = tanpa filter)
   # Hanya berlaku untuk provider bookingkai, yang sejak Desember 2026 tidak
@@ -89,7 +91,7 @@ trains:
   #   date: "2026-02-17"
   #   interval: 300
   #   providers:
-  #     - tiketcom
+  #     - tickethub
   #     - name: traveloka
   #       proxy_url: "socks5h://127.0.0.1:40000"
 
@@ -98,6 +100,6 @@ trains:
   #   origin: BD
   #   destination: SGU
   #   date: "2026-02-18"
-  #   provider: tiketcom
+  #   provider: tickethub
   #   proxy_url: "socks5h://127.0.0.1:40000"
   #   interval: 120

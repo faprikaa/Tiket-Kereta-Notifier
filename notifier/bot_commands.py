@@ -12,6 +12,7 @@ from .telegram_client import Bot, TelegramClient
 from .utils import format_duration, format_hour_range, format_price, format_rupiah
 
 PROVIDER_EMOJI = {
+    "tickethub": "🎟️",
     "traveloka": "✈️",
     "tiketkai": "🚉",
     "tiketcom": "🎫",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline check for the TiketKeretaApi parser, the booking.kai.id notice and provider fallback.
+"""Offline check for the HTML/JSON parsers, the booking.kai.id notice and provider fallback.
 
     .venv/bin/python scripts/test_providers_offline.py
 """
@@ -11,12 +11,14 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from notifier.app import has_backup_provider
-from notifier.config import Config, FlatTrainConfig
+from notifier.app import _build_provider, has_backup_provider
+from notifier.config import VALID_PROVIDERS, Config, FlatTrainConfig
 from notifier.models import Train
 from notifier.providers.base import BaseProvider
 from notifier.providers.bookingkai_parse import is_app_only_notice
 from notifier.providers.browser_queue import BookingClosedError, BrowserQueue
+from notifier.providers.tickethub import _parse_trains as parse_tickethub
+from notifier.providers.tiketkai import _parse_trains as parse_tiketkai
 from notifier.providers.tiketkeretaapi import TiketKeretaApiProvider, _parse_trains
 
 
@@ -48,11 +50,38 @@ assert two.is_available and two.seats_text == "2 seats"
 assert plenty.is_available and plenty.seats_text == "Tersedia"
 assert not unknown.is_available, "an unknown label must not raise an alert"
 
+
+def offer(seats: int | None, available: bool) -> dict:
+    return {
+        "trainName": "PARAHYANGAN PRIORITY", "trainNumber": "138P", "classType": "Eksekutif", "subClass": "AA",
+        "departureAt": "2026-12-26T07:35:00+07:00", "arrivalAt": "2026-12-26T10:45:00+07:00",
+        "seatsRemaining": seats, "available": available,
+        "totalFare": 465000, "serviceFee": 7500, "hubFee": {"amount": 7500},
+    }
+
+
+few, sold_out, uncounted = parse_tickethub([offer(6, True), offer(0, False), offer(None, True)])
+assert (few.name, few.train_class) == ("Parahyangan Priority (138P)", "Eksekutif (AA)")
+assert (few.departure_time, few.arrival_time) == ("07:35", "10:45")
+assert few.price == 450000, "TicketHub fees must not count towards max_price"
+assert few.is_available and few.seats_text == "6 seats"
+assert not sold_out.is_available
+assert uncounted.is_available and uncounted.seats_text == "Tersedia"
+
+SEATS = [{"class": c, "availability": a, "grade": g, "priceAdult": "105000"}
+         for c, a, g in (("Z", 2, "K"), ("AA", "Habis", "E"), ("A", "Hubungi kami", "E"), ("AB", 0, "E"))]
+kai = parse_tiketkai([{"trainName": "PARAHYANGAN", "departureTime": "06:35", "arrivalTime": "09:42", "seats": SEATS}])
+assert [t.is_available for t in kai] == [True, False, False, False]
+assert (kai[0].train_class, kai[0].price, kai[0].seats_text) == ("Ekonomi (Z)", 105000, "2 seats")
+
 departed = Train("Parahyangan", availability="EXPIRED", seats_left="3")
 assert not departed.is_available, "a departed train must not raise an alert"
 
 provider: BaseProvider = TiketKeretaApiProvider(logging.getLogger("t"), flat("tiketkeretaapi"), 1)
 assert "2 seats @ Rp74.000" in provider._format_notify([two])
+
+for key in VALID_PROVIDERS - {"bookingkai"}:
+    assert _build_provider(logging.getLogger("t"), flat(key), 1, None).provider_key == key
 
 NOTICE = '<title>Booking Tiket Kereta Api - Access by KAI</title><img src="/maintenance/banner.png">'
 assert is_app_only_notice(NOTICE)

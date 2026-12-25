@@ -100,7 +100,12 @@ class TiketcomProvider(BaseProvider):
                 timeout=60,
             )
 
-        body = resp.json()
+        try:
+            body = resp.json()
+        except ValueError:
+            raise RuntimeError(
+                f"⚠️ Tiket.com sent HTTP {resp.status_code} without JSON, it may refuse this IP! Try using proxy_url in config"
+            ) from None
         code = body.get("code")
         if code != "SUCCESS":
             message = body.get("message", "")

@@ -1,4 +1,8 @@
-"""TiketKai.com provider — AES-CBC encrypted JSON API."""
+"""TiketKai.com provider — AES-CBC encrypted JSON API.
+
+Datacenter IPs usually get HTTP 403; a home connection via proxy_url works.
+Several searches within a few seconds can trigger HTTP 429.
+"""
 
 from __future__ import annotations
 
@@ -46,10 +50,49 @@ def _encrypt_aes_base64(plaintext: str) -> str:
     return base64.b64encode(ciphertext).decode("ascii")
 
 
+GRADES = {"E": "Eksekutif", "B": "Bisnis", "K": "Ekonomi"}
+
+
+def _parse_seats(availability: object) -> str:
+    """Seat count as text: "0" when full, "" when available without a number."""
+    text = str(availability if availability is not None else "").strip()
+    if text.isdigit():
+        return str(int(text))
+    if text.lower() in ("tersedia", "available"):
+        return ""
+    return "0"  # "Habis", empty or an unknown label: never turn those into an alert
+
+
+def _parse_trains(data: list[dict]) -> list[Train]:
+    trains: list[Train] = []
+    for tr in data:
+        for seat in tr.get("seats") or []:
+            seats_left = _parse_seats(seat.get("availability"))
+            try:
+                price = int(float(seat.get("priceAdult") or 0))
+            except (TypeError, ValueError):
+                price = 0
+            train_class = GRADES.get(seat.get("grade", ""), "")
+            if seat.get("class"):
+                train_class = f"{train_class} ({seat['class']})".strip()
+            trains.append(
+                Train(
+                    name=(tr.get("trainName") or "").title(),
+                    train_class=train_class,
+                    price=price,
+                    departure_time=tr.get("departureTime", ""),
+                    arrival_time=tr.get("arrivalTime", ""),
+                    availability="FULL" if seats_left == "0" else "AVAILABLE",
+                    seats_left=seats_left,
+                )
+            )
+    return trains
+
+
 class TiketKaiProvider(BaseProvider):
     provider_key = "tiketkai"
-    include_class_in_notify = False
-    default_interval = 60.0
+    include_class_in_notify = True
+    default_interval = 300.0
 
     def __init__(self, logger: logging.Logger, flat: FlatTrainConfig, index: int) -> None:
         super().__init__(logger, flat, index)
@@ -78,6 +121,10 @@ class TiketKaiProvider(BaseProvider):
         async with make_client(self.proxy_url, 120.0) as client:
             resp = await client.post(API_URL, content=encrypted, headers=HEADERS)
 
+        if resp.status_code == 403:
+            raise RuntimeError("⚠️ TiketKai refuses this IP (HTTP 403)! Try using proxy_url in config")
+        if resp.status_code == 429:
+            raise RuntimeError("TiketKai says too many requests (HTTP 429); raise interval or watch fewer trains")
         if resp.status_code != 200:
             raise RuntimeError(f"TiketKai API HTTP {resp.status_code}: {resp.text[:200]}")
 
@@ -90,43 +137,4 @@ class TiketKaiProvider(BaseProvider):
         if isinstance(data, str):
             raise RuntimeError(f"API message: {data}")
 
-        trains: list[Train] = []
-        for tr in data or []:
-            seats_available = "0"
-            avail_status = "FULL"
-            min_price = 0
-            for seat in tr.get("seats") or []:
-                availability = seat.get("availability")
-                is_avail = False
-                seat_count = "0"
-                if isinstance(availability, (int, float)):
-                    if availability > 0:
-                        is_avail = True
-                        seat_count = str(int(availability))
-                elif isinstance(availability, str) and availability not in ("0", "Habis", ""):
-                    is_avail = True
-                    seat_count = availability
-
-                if is_avail:
-                    seats_available = seat_count
-                    avail_status = "AVAILABLE"
-                    price = seat.get("priceAdult")
-                    try:
-                        min_price = int(float(price))
-                    except (TypeError, ValueError):
-                        min_price = 0
-                    break
-
-            trains.append(
-                Train(
-                    name=tr.get("trainName", ""),
-                    train_class="ECO",
-                    price=min_price,
-                    departure_time=tr.get("departureTime", ""),
-                    arrival_time=tr.get("arrivalTime", ""),
-                    availability=avail_status,
-                    seats_left=seats_available,
-                )
-            )
-
-        return trains, "edge145"  # ponytail: keep in sync with HEADERS above
+        return _parse_trains(data or []), "edge145"  # ponytail: keep in sync with HEADERS above

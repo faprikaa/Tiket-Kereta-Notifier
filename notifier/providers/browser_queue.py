@@ -292,7 +292,7 @@ def _raise_if_closed(html: str) -> None:
     if is_app_only_notice(html):
         raise BookingClosedError(
             "booking.kai.id only shows the 'Access by KAI app only' notice; "
-            "use traveloka, tiketcom or tiketkeretaapi instead"
+            "use tickethub, traveloka or tiketkai instead"
         )
 
 

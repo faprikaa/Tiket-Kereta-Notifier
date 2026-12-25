@@ -1,8 +1,8 @@
 # 🚂 Train Ticket Notifier
 
-Bot Telegram yang memantau sisa kursi kereta api dari Traveloka, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
+Bot Telegram yang memantau sisa kursi kereta api dari TicketHub, Traveloka, TiketKai, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
 
-> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` dan `tiketkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `traveloka` + `tiketcom`, dengan `tiketkeretaapi` sebagai cadangan. Ketiganya situs penjual tiket, jadi angkanya bisa terlambat dibanding sistem KAI. Lihat [status provider](#providers).
+> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `tickethub` + `traveloka` + `tiketkai`. Ketiganya situs penjual tiket, jadi angkanya bisa terlambat sampai sekitar setengah jam dibanding sistem KAI. Lihat [status provider](#providers).
 
 ## Features
 
@@ -140,9 +140,11 @@ trains:
     interval: 300
     notes: "Pulang kampung"
     providers:
-      - tiketcom
-      - traveloka        # tambah proxy_url kalau IP servermu ditolak (HTTP 405)
-      - tiketkeretaapi   # cadangan: hasilnya di-cache sekitar 30 menit
+      - tickethub        # jalan tanpa proxy
+      - name: traveloka  # hapus proxy_url kalau IP servermu tidak ditolak
+        proxy_url: "socks5h://127.0.0.1:1080"
+      - name: tiketkai   # butuh IP koneksi rumah
+        proxy_url: "socks5h://127.0.0.1:1080"
 
   # Wildcard: monitor SEMUA kereta di rute ini (tidak filter nama)
   # Tanda petik tidak wajib di YAML: `name: any` dan `name: "any"` identik
@@ -152,7 +154,7 @@ trains:
     date: "2026-04-05"
     interval: 300
     providers:
-      - tiketcom
+      - tickethub
 
   # Filter harga: hanya notif jika tersedia dengan harga <= Rp 350.000
   - name: BOGOWONTO
@@ -162,7 +164,7 @@ trains:
     interval: 300
     max_price: 350000
     providers:
-      - tiketcom
+      - tickethub
 
   # Filter jam keberangkatan: hanya notif jika kereta berangkat jam 06:00–14:59
   # Hanya berlaku untuk provider bookingkai
@@ -184,7 +186,7 @@ trains:
     interval: 300
     max_price: 500000
     providers:
-      - tiketcom
+      - tickethub
 
   # Kereta dengan provider yang butuh proxy
   - name: ARGO DWIPANGGA
@@ -193,7 +195,7 @@ trains:
     date: "2026-02-17"
     interval: 300
     providers:
-      - tiketcom
+      - tickethub
       - name: traveloka
         proxy_url: "socks5h://127.0.0.1:40000"
 ```
@@ -356,35 +358,79 @@ install dependency Python:
 
 ## Providers
 
-Status per 25 Desember 2026, diuji dari satu VPS. Hasil di jaringanmu bisa berbeda.
+Status per 25 Desember 2026. Hasil di jaringanmu bisa berbeda.
 
-| Provider | Sumber | Status | Catatan |
-|----------|--------|--------|---------|
-| **tiketkeretaapi** | TiketKeretaApi.com (agen) | ✅ Jalan tanpa proxy | HTML biasa, tanpa login. Angka sisa kursi hanya muncul saat tinggal sedikit, selebihnya "Tersedia" |
-| **tiketcom** | Tiket.com | ✅ Jalan tanpa proxy | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Angkanya bisa terlambat beberapa menit, jadi lebih cocok sebagai cadangan |
+| Provider | Sumber | Dari server | Catatan |
+|----------|--------|-------------|---------|
+| **tickethub** | TicketHub.co.id (agen) | ✅ Tanpa proxy | JSON, tanpa login. Harga yang dipakai adalah tarif KAI, sudah dikurangi biaya layanan TicketHub |
 | **traveloka** | Traveloka.com | ⚠️ Tergantung IP | JSON. IP yang ditolak mendapat HTTP 405. Memakai cookie sesi bawaan di `traveloka.py`; kalau kedaluwarsa, API membalas 401 |
-| **tiketkai** | TiketKai.com | ❌ HTTP 403 | Payload AES. Diblokir Cloudflare dari semua server yang dicoba |
-| **bookingkai** | booking.kai.id (resmi) | ❌ HTTP 503 | Hanya menampilkan pengumuman pindah ke aplikasi Access by KAI. Kode dipertahankan kalau situsnya dibuka lagi |
+| **tiketkai** | TiketKai.com | ⚠️ Perlu proxy | Payload AES. IP datacenter mendapat HTTP 403, koneksi rumah bisa. Beberapa pencarian beruntun bisa kena HTTP 429 |
+| **tiketcom** | Tiket.com | ⚠️ Tergantung IP | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Jalan langsung dari satu server, ditolak dari server lain. Paling sering berbeda dengan aplikasi KAI |
+| **tiketkeretaapi** | TiketKeretaApi.com (agen) | ✅ Tanpa proxy | HTML biasa. Hasil di-cache sekitar 30 menit, jadi cukup sebagai cadangan |
+| **bookingkai** | booking.kai.id (resmi) | ❌ HTTP 503 | Hanya menampilkan pengumuman pindah ke aplikasi Access by KAI, juga dari koneksi rumah. Kode dipertahankan kalau situsnya dibuka lagi |
+
+### Seberapa baru angkanya
+
+Tidak ada provider yang realtime seperti `booking.kai.id` dulu. Pada pengamatan
+sekitar 40 menit di rute Gambir-Bandung dan sebaliknya, angka kursi tiap provider
+hanya berubah serentak satu atau dua kali per arah. Di antaranya angka tetap
+sama, jadi kursi baru bisa terlambat terlihat sampai sekitar setengah jam.
+
+Jumlah kereta tersedia yang angkanya sama dengan aplikasi Access by KAI, dari 10
+kereta di dua arah itu:
+
+| Provider | Sama dengan KAI |
+|----------|-----------------|
+| tickethub | 9/10 |
+| traveloka | 9/10 |
+| tiketkai | 7/10 |
+| tiketcom | 4/10 |
+
+Ini satu kali pengecekan, dan `tickethub` dibaca sekitar tiga menit setelah
+aplikasinya. Artinya buat config:
+
+- **Pakai beberapa provider sekaligus.** Waktu pembaruannya berbeda, jadi
+  gabungan `tickethub` + `traveloka` + `tiketkai` lebih cepat menangkap kursi baru
+  daripada satu provider.
+- **Interval 60 detik tidak membuat angkanya lebih baru.** Interval pendek hanya
+  memperkecil jeda setelah provider memperbarui datanya.
+- **Alarm palsu tetap mungkin.** Provider bisa masih menulis sisa kursi yang di KAI
+  sudah habis. Cek Access by KAI sebelum mengandalkan notifikasi.
+
+### Batas pemakaian
 
 Tidak satu pun dari ini API resmi untuk publik. `robots.txt` TiketKeretaApi.com
 (`/train/*`) dan Tiket.com (`*/ms-gateway`) meminta bot tidak merayapi jalur yang
 dipakai provider di atas. Pakai untuk kebutuhan pribadi, jangan turunkan
-interval di bawah 60 detik, dan berhenti kalau situsnya menolak. Untuk layanan
-publik atau komersial, daftar sebagai mitra KAI atau lewat agregator resmi.
+interval di bawah 60 detik, dan berhenti kalau situsnya menolak. Situs yang
+menjaga pencariannya dengan verifikasi anti-bot, misalnya Mister Aladin dan
+HotelMurah, sengaja tidak didukung. Untuk layanan publik atau komersial, daftar
+sebagai mitra KAI atau lewat agregator resmi.
 
 ## Troubleshooting
 
 ### BookingKAI: "only shows the 'Access by KAI app only' notice"
 Situsnya memang tidak menampilkan jadwal lagi, jadi proxy atau browser tidak akan
-membantu. Ganti provider ke `traveloka` dan `tiketcom`.
+membantu. Ganti provider ke `tickethub`, `traveloka`, dan `tiketkai`.
 
 ### Semua provider error bersamaan
 Cek apakah semuanya lewat proxy yang sama. Kalau proxy itu mati, provider cadangan
-ikut mati. Biarkan `tiketkeretaapi` dan `tiketcom` tanpa `proxy_url`, dan pakai
+ikut mati. Biarkan `tickethub` tanpa `proxy_url`, dan pakai
 proxy hanya untuk provider yang menolak IP servermu.
 
 ### Train not found on startup
 Pastikan nama kereta sesuai dengan yang tampil di provider. Atau gunakan `name: "any"` sementara untuk melihat daftar kereta yang tersedia di rute tersebut.
+
+### TiketKai HTTP 403 atau Traveloka HTTP 405
+IP servermu ditolak. Isi `proxy_url` dengan proxy yang keluar lewat koneksi rumah,
+misalnya proxy SOCKS5 di laptop yang dijangkau lewat Tailscale:
+`socks5h://user:password@100.x.y.z:1080`. Selama laptopnya mati, provider itu
+error dan pemantauan bergantung pada provider lain. Jangan membuka proxy ke
+internet tanpa login.
+
+### TiketKai HTTP 429
+Terlalu banyak pencarian dalam waktu berdekatan. Naikkan `interval` atau kurangi
+jumlah kereta yang memakai `tiketkai`.
 
 ### Tiket.com blocked by Turnstile
 Gunakan proxy via `proxy_url`. `curl_cffi` (dipasang otomatis lewat
