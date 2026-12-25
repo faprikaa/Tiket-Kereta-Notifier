@@ -27,12 +27,13 @@ trains:
     interval: 300
     notes: "Pulang kampung"
     # Pakai minimal dua provider supaya satu yang error tidak mematikan pemantauan.
-    # tickethub jalan tanpa proxy. traveloka (HTTP 405) dan tiketkai (HTTP 403)
+    # tickethub dan tiketkeretaapi jalan tanpa proxy. traveloka (HTTP 405) dan tiketkai (HTTP 403)
     # biasanya menolak IP server; isi proxy_url dengan proxy berkoneksi rumah.
     # Angka tiap provider diperbarui berkala di menit yang berbeda, jadi makin
     # banyak provider makin cepat kursi baru ketahuan.
     providers:
       - tickethub
+      - tiketkeretaapi
       - traveloka
       - tiketkai
 

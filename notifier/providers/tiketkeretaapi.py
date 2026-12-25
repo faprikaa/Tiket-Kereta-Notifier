@@ -10,7 +10,7 @@ Response: HTML, one card per train/subclass starting with `<div class="keretalis
 
 Freshness: the site caches each route+date for 30 minutes (measured 2026-12-25 on
 four routes: the slow, uncached response came back every 30 minutes, and seat
-numbers only changed then). Use it as a backup, not as a real-time source.
+numbers only changed then). Other sources are batched too, so combine them.
 """
 
 from __future__ import annotations

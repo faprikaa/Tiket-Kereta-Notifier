@@ -2,7 +2,7 @@
 
 Bot Telegram yang memantau sisa kursi kereta api dari TicketHub, Traveloka, TiketKai, Tiket.com, dan TiketKeretaApi.com, lalu mengirim notifikasi begitu ada kursi.
 
-> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `tickethub` + `traveloka` + `tiketkai`. Ketiganya situs penjual tiket, jadi angkanya bisa terlambat sampai sekitar setengah jam dibanding sistem KAI. Lihat [status provider](#providers).
+> **Update Desember 2026:** `booking.kai.id` tidak lagi menampilkan jadwal. Semua halamannya membalas HTTP 503 dengan pengumuman bahwa pemesanan kini hanya lewat aplikasi Access by KAI. Provider `bookingkai` masih ada di kode, tapi saat ini tidak menghasilkan data. Penggantinya `tickethub` + `tiketkeretaapi`, ditambah `traveloka`, `tiketkai`, dan `tiketcom` kalau punya proxy koneksi rumah. Semuanya situs penjual tiket, jadi angkanya bisa terlambat sampai sekitar setengah jam dibanding sistem KAI. Lihat [status provider](#providers).
 
 ## Features
 
@@ -141,6 +141,7 @@ trains:
     notes: "Pulang kampung"
     providers:
       - tickethub        # jalan tanpa proxy
+      - tiketkeretaapi   # jalan tanpa proxy
       - name: traveloka  # hapus proxy_url kalau IP servermu tidak ditolak
         proxy_url: "socks5h://127.0.0.1:1080"
       - name: tiketkai   # butuh IP koneksi rumah
@@ -365,34 +366,37 @@ Status per 25 Desember 2026. Hasil di jaringanmu bisa berbeda.
 | **tickethub** | TicketHub.co.id (agen) | ✅ Tanpa proxy | JSON, tanpa login. Harga yang dipakai adalah tarif KAI, sudah dikurangi biaya layanan TicketHub |
 | **traveloka** | Traveloka.com | ⚠️ Tergantung IP | JSON. IP yang ditolak mendapat HTTP 405. Memakai cookie sesi bawaan di `traveloka.py`; kalau kedaluwarsa, API membalas 401 |
 | **tiketkai** | TiketKai.com | ⚠️ Perlu proxy | Payload AES. IP datacenter mendapat HTTP 403, koneksi rumah bisa. Beberapa pencarian beruntun bisa kena HTTP 429 |
-| **tiketcom** | Tiket.com | ⚠️ Tergantung IP | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Jalan langsung dari satu server, ditolak dari server lain. Paling sering berbeda dengan aplikasi KAI |
-| **tiketkeretaapi** | TiketKeretaApi.com (agen) | ✅ Tanpa proxy | HTML biasa. Hasil di-cache sekitar 30 menit, jadi cukup sebagai cadangan |
+| **tiketcom** | Tiket.com | ⚠️ Tergantung IP | JSON via [curl_cffi](https://github.com/lexiforest/curl_cffi). Jalan langsung dari satu server, ditolak dari server lain |
+| **tiketkeretaapi** | TiketKeretaApi.com (agen) | ✅ Tanpa proxy | HTML biasa. Hasil di-cache sekitar 30 menit |
 | **bookingkai** | booking.kai.id (resmi) | ❌ HTTP 503 | Hanya menampilkan pengumuman pindah ke aplikasi Access by KAI, juga dari koneksi rumah. Kode dipertahankan kalau situsnya dibuka lagi |
 
 ### Seberapa baru angkanya
 
-Tidak ada provider yang realtime seperti `booking.kai.id` dulu. Pada pengamatan
-sekitar 40 menit di rute Gambir-Bandung dan sebaliknya, angka kursi tiap provider
-hanya berubah serentak satu atau dua kali per arah. Di antaranya angka tetap
-sama, jadi kursi baru bisa terlambat terlihat sampai sekitar setengah jam.
-`tickethub` baru diamati 13 menit dan berubah satu kali per arah.
+Tidak ada provider yang realtime seperti `booking.kai.id` dulu. Pada 25 Desember
+2026 pukul 16.05-16.39, aplikasi Access by KAI dibaca tiap dua menit dan enam situs
+penjual tiap menit, untuk Gambir-Bandung dua arah. Angka di KAI berubah 13 kali,
+sedangkan tiap situs hanya memperbarui datanya nol sampai dua kali per arah.
 
-Jumlah kereta tersedia yang angkanya sama dengan aplikasi Access by KAI, dari 10
-kereta di dua arah itu:
+| Sumber | Sama dengan KAI | Data Gambir-Bandung diperbarui |
+|--------|-----------------|--------------------------------|
+| tiketkeretaapi | 76% | 16.30 |
+| tiketcom | 73% | 16.05, 16.08 |
+| traveloka | 73% | 16.31 |
+| tiketkai | 69% | 16.14 |
+| tickethub | 64% | 16.23 |
+| BookingToGo (tidak didukung) | 61% | 16.05, 16.38 |
 
-| Provider | Sama dengan KAI |
-|----------|-----------------|
-| tickethub | 9/10 |
-| traveloka | 9/10 |
-| tiketkai | 7/10 |
-| tiketcom | 4/10 |
+Selisih persentasenya terlalu kecil untuk menentukan juara: ini satu rute, satu
+sore. Yang lebih berpengaruh adalah menit pembaruannya. Parahyangan 07:35 subkelas
+AD sempat terbuka di KAI dari sekitar 16.08 sampai 16.20, dan hanya `tiketcom` serta
+`tiketkai` yang menangkapnya. Waktu terbuka lagi sekitar 16.30, yang langsung
+menampilkan angka baru adalah `tiketkeretaapi` dan `traveloka`.
 
-Ini satu kali pengecekan, dan `tickethub` dibaca sekitar tiga menit setelah
-aplikasinya. Artinya buat config:
+Artinya buat config:
 
-- **Pakai beberapa provider sekaligus.** Waktu pembaruannya berbeda, jadi
-  gabungan `tickethub` + `traveloka` + `tiketkai` lebih cepat menangkap kursi baru
-  daripada satu provider.
+- **Pakai sebanyak mungkin provider.** Sendirian, satu provider bisa telat sampai
+  sekitar setengah jam. Karena menit pembaruannya berbeda, gabungan semuanya
+  memperkecil jeda itu.
 - **Interval 60 detik tidak membuat angkanya lebih baru.** Interval pendek hanya
   memperkecil jeda setelah provider memperbarui datanya.
 - **Alarm palsu tetap mungkin.** Provider bisa masih menulis sisa kursi yang di KAI
